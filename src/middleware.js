@@ -1,12 +1,15 @@
+import { statSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { config } from './config.js';
 
 /** En-têtes de sécurité, écrits à la main pour rester lisibles et sans dépendance. */
 const CSP = [
   "default-src 'self'",
-  // Font Awesome et Google Fonts sont chargés par les vues.
-  "style-src 'self' 'unsafe-inline' https://site-assets.fontawesome.com",
-  "font-src 'self' https://site-assets.fontawesome.com data:",
+  // Polices système : aucune feuille ni police tierce.
+  "style-src 'self' 'unsafe-inline'",
+  "font-src 'self' data:",
   // Aucun script inline dans les vues : la politique peut rester stricte.
   "script-src 'self'",
   "img-src 'self' data:",
@@ -68,6 +71,60 @@ export function compresser(req, res, next) {
     return envoyer(corps);
   };
   next();
+}
+
+const TYPES_STATIQUES = { '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
+
+/**
+ * Feuilles de style et scripts, compressés une fois et gardés en mémoire.
+ * express.static les servait bruts (42 Ko pour product.css) et pour une heure
+ * seulement. Leur adresse porte l'empreinte de version (?v=, empreinteAssets) :
+ * avec elle, un an et immutable ; un changement de fichier change l'adresse.
+ * Le reste (icônes, images) passe à express.static.
+ * @param {string} racine  dossier public
+ */
+export function statiques(racine, production) {
+  const memoire = new Map();
+  return (req, res, next) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+    const type = TYPES_STATIQUES[path.extname(req.path)];
+    if (!type) return next();
+    let fichier;
+    try {
+      fichier = path.join(racine, decodeURIComponent(req.path));
+    } catch {
+      return next();
+    }
+    if (!fichier.startsWith(racine + path.sep)) return next();
+
+    let infos;
+    try {
+      infos = statSync(fichier);
+    } catch {
+      return next();
+    }
+    let entree = memoire.get(fichier);
+    if (!entree || entree.modifie !== infos.mtimeMs) {
+      const brut = readFileSync(fichier);
+      entree = {
+        modifie: infos.mtimeMs, brut, gz: gzipSync(brut),
+        etag: `"${createHash('sha1').update(brut).digest('base64url').slice(0, 16)}"`,
+      };
+      memoire.set(fichier, entree);
+    }
+
+    res.setHeader('Content-Type', type);
+    res.setHeader('Vary', 'Accept-Encoding');
+    res.setHeader('ETag', entree.etag);
+    res.setHeader('Cache-Control', !production ? 'no-cache'
+      : req.query.v ? 'public, max-age=31536000, immutable' : 'public, max-age=3600');
+    if (req.get('if-none-match') === entree.etag) return res.status(304).end();
+    const gzip = /\bgzip\b/.test(req.get('accept-encoding') ?? '');
+    if (gzip) res.setHeader('Content-Encoding', 'gzip');
+    const corps = gzip ? entree.gz : entree.brut;
+    res.setHeader('Content-Length', corps.length);
+    return req.method === 'HEAD' ? res.end() : res.end(corps);
+  };
 }
 
 /** CORS restreint aux origines déclarées ; par défaut, aucune origine tierce. */

@@ -30,6 +30,8 @@ describe('référencement', () => {
     assert.match(texte, /^User-agent: \*$/m);
     assert.match(texte, /^Disallow: \/search$/m);
     assert.match(texte, /^Disallow: \/documents$/m);
+    // Les filtres se combinent sans fin : aucune adresse à paramètres.
+    assert.match(texte, /^Disallow: \/\*\?$/m);
     assert.match(texte, /^Sitemap: https:\/\/kevin.test\/sitemap.xml$/m);
   });
 

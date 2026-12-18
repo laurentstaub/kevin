@@ -5,7 +5,7 @@ import { ROOT, config } from './config.js';
 import { lien } from './etat-recherche.js';
 import { dci, specialite, phrase } from './casse.js';
 import { CONCEPTS_DOCUMENT_JSON } from './concepts-document.js';
-import { https, securityHeaders, compresser, cors, notFound, errorHandler } from './middleware.js';
+import { https, securityHeaders, compresser, statiques, cors, notFound, errorHandler } from './middleware.js';
 import { pageRoutes } from './routes/pages.js';
 import { apiRoutes } from './routes/api.js';
 
@@ -55,7 +55,9 @@ export function createApp(pool) {
   // Mots du comptoir et expressions des RCP, pour le filtre du document.
   app.locals.conceptsDocument = CONCEPTS_DOCUMENT_JSON;
 
+  // CSS et JS compressés, un an en cache derrière leur empreinte ; le reste tel quel.
   // Pas de cache en développement, sinon le navigateur ne redemande pas le fichier.
+  app.use(statiques(publics, production));
   app.use(express.static(publics, { maxAge: production ? '1h' : 0 }));
 
   if (production) {

@@ -772,7 +772,7 @@ describe('rendu des gabarits', () => {
     assert.match(html, /3 options · 1 masquée/);
     assert.match(html, /class="filtre-excipient actif"[^>]*>lactose<span class="filtre-ici"> \(ce produit\)/);
     // Ôter le seul filtre actif ramène à la fiche sans paramètre ; en ajouter un les cumule.
-    assert.match(html, /class="filtre-excipient actif" href="\?#alternatives"/);
+    assert.match(html, /class="filtre-excipient actif" href="\?#alternatives" rel="nofollow"/);
     assert.match(html, /href="\?sans=lactose,gelatine#alternatives"/);
     assert.match(html, /1 spécialité masquée : son RCP en indique/);
     assert.match(html, /<span class="excipients-item">gélatine<\/span>/);

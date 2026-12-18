@@ -492,8 +492,10 @@ block content
             //- Forme buvable ou fondante (BDPM), ou RCP qui permet d'écraser, d'ouvrir,
             //- de disperser ou d'utiliser une sonde : ce qui se prend sans avaler entier.
             .filtres-excipients
+              //- nofollow : les filtres se combinent sans fin, les robots n'ont rien à y suivre.
               a.filtre-excipient(
                 href=lienAlternatives(sansActifs, !deglutitionActif)
+                rel="nofollow"
                 class=deglutitionActif ? 'actif' : null
                 aria-pressed=deglutitionActif ? 'true' : 'false'
                 title="Formes buvables, orodispersibles, effervescentes ou dispersibles, et médicaments dont le RCP permet d'écraser, d'ouvrir, de disperser ou d'administrer par sonde"
@@ -505,6 +507,7 @@ block content
                 - const suivants = filtre.actif ? parExcipient.sans.filter((id) => id !== filtre.id) : [...parExcipient.sans, filtre.id]
                 a.filtre-excipient(
                   href=lienAlternatives(suivants, deglutitionActif)
+                  rel="nofollow"
                   class=filtre.actif ? 'actif' : null
                   aria-pressed=filtre.actif ? 'true' : 'false'
                   title=filtre.dansProduit ? 'Ce produit en contient' : null

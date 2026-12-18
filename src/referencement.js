@@ -58,8 +58,17 @@ export const DESCRIPTION_ACCUEIL = 'Les médicaments de la BDPM pour le comptoir
 /** Pages de résultats, d'extraits et d'API : hors index, et non explorées. */
 export const NON_INDEXEES = ['/search', '/documents', '/interactions', '/extrait', '/api/'];
 
+/**
+ * Toute adresse à paramètres est une variante d'une page canonique : les
+ * filtres des alternatives (« ?sans=a,b,c ») se combinent sans fin, et des
+ * robots les parcouraient à 8 requêtes par seconde. Le joker « * » est compris
+ * de Google, de Bing et de la plupart des robots qui lisent ce fichier.
+ */
 export function robots(base) {
-  return ['User-agent: *', ...NON_INDEXEES.map((chemin) => `Disallow: ${chemin}`), '', `Sitemap: ${base}/sitemap.xml`, ''].join('\n');
+  return [
+    'User-agent: *', ...NON_INDEXEES.map((chemin) => `Disallow: ${chemin}`), 'Disallow: /*?',
+    '', `Sitemap: ${base}/sitemap.xml`, '',
+  ].join('\n');
 }
 
 const echapperXml = (texte) => texte.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');

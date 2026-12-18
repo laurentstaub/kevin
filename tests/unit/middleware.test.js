@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import express from 'express';
 import request from 'supertest';
 import { config } from '../../src/config.js';
-import { https, compresser } from '../../src/middleware.js';
+import path from 'node:path';
+import { ROOT } from '../../src/config.js';
+import { https, compresser, statiques } from '../../src/middleware.js';
 
 const app = () => {
   const application = express();
@@ -67,5 +69,34 @@ describe('HTTPS en production', () => {
     Object.assign(config, { env: 'development' });
     const res = await request(app()).get('/court').set('X-Forwarded-Proto', 'http').expect(200);
     assert.equal(res.headers['strict-transport-security'], undefined);
+  });
+});
+
+describe('feuilles de style et scripts', () => {
+  const servir = (production) => {
+    const application = express();
+    application.use(statiques(path.join(ROOT, 'public'), production));
+    application.use((req, res) => res.status(404).send('absent'));
+    return application;
+  };
+
+  it('compressés, un an en cache derrière l’empreinte, une heure sans', async () => {
+    const versionne = await request(servir(true)).get('/css/tokens.css?v=abc').set('Accept-Encoding', 'gzip').expect(200);
+    assert.equal(versionne.headers['content-encoding'], 'gzip');
+    assert.equal(versionne.headers['cache-control'], 'public, max-age=31536000, immutable');
+    assert.match(versionne.headers['content-type'], /^text\/css/);
+    assert.match(versionne.text, /--fs-base/);
+    const nu = await request(servir(true)).get('/js/theme.js').expect(200);
+    assert.equal(nu.headers['cache-control'], 'public, max-age=3600');
+    assert.match(nu.headers['content-type'], /^text\/javascript/);
+    const dev = await request(servir(false)).get('/css/tokens.css?v=abc').expect(200);
+    assert.equal(dev.headers['cache-control'], 'no-cache');
+  });
+
+  it('répond 304 à une empreinte connue, et ne sort pas du dossier public', async () => {
+    const premier = await request(servir(true)).get('/css/tokens.css').expect(200);
+    await request(servir(true)).get('/css/tokens.css').set('If-None-Match', premier.headers.etag).expect(304);
+    await request(servir(true)).get('/css/..%2F..%2Fsrc%2Fconfig.js').expect(404);
+    await request(servir(true)).get('/css/absent.css').expect(404);
   });
 });
