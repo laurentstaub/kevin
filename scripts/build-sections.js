@@ -16,6 +16,7 @@ import { pageErreurStockee } from '../src/document-bdpm.js';
  *   npm run build-sections                 # incrémental
  *   npm run build-sections -- --all        # tout rejouer
  *   npm run build-sections -- --type rcp   # un seul type
+ *   npm run build-sections -- --cis 62625119,65066375   # ces spécialités, rejouées d'office
  *   npm run build-sections -- --limit 200  # échantillon
  *   npm run build-sections -- --dry-run    # mesurer sans écrire
  *
@@ -33,6 +34,8 @@ const valeur = (nom, defaut) => {
 const TOUT = flag('all');
 const SEC = flag('dry-run');
 const TYPE = valeur('type', null);
+// Rejeu ciblé : le nettoyage a changé pour quelques documents, pas le découpeur.
+const CIS = valeur('cis', '').split(',').map((code) => code.trim()).filter(Boolean);
 const LIMITE = Number.parseInt(valeur('limit', ''), 10) || null;
 const LOT = 200;
 
@@ -40,10 +43,10 @@ const empreinte = (contenu) => createHash('sha1').update(contenu ?? '').digest('
 
 const pool = createPool({ statement_timeout: 0 });
 
-await pool.query(await readFile(path.join(ROOT, 'sql', 'sections.sql'), 'utf8'));
+if (!SEC) await pool.query(await readFile(path.join(ROOT, 'sql', 'sections.sql'), 'utf8'));
 
 const connu = new Map();
-if (!TOUT) {
+if (!TOUT && CIS.length === 0) {
   const { rows } = await pool.query(
     'SELECT code_cis, document_type, source_hash, parser_version FROM docs.document_parse',
   );
@@ -58,6 +61,10 @@ const TYPES_DECOUPABLES = ['rcp', 'rcp_notice', 'notice'];
 const conditions = ["coalesce(html_content, '') <> ''"];
 const params = [TYPE ? [TYPE] : TYPES_DECOUPABLES];
 conditions.push('document_type = ANY($1)');
+if (CIS.length > 0) {
+  params.push(CIS);
+  conditions.push(`code_cis = ANY($${params.length})`);
+}
 // Spécialité retirée de la BDPM : son document reste collecté, il n'est plus découpé.
 conditions.push('EXISTS (SELECT 1 FROM dbpm.cis_bdpm m WHERE m.code_cis = cis_documents.code_cis)');
 
@@ -67,7 +74,8 @@ const { rows: total } = await pool.query(
 );
 
 console.log(`${total[0].n.toLocaleString('fr-FR')} document(s) avec du HTML`);
-console.log(`découpeur v${PARSER_VERSION}${TOUT ? ' — tout rejouer' : ''}${SEC ? ' — à blanc' : ''}\n`);
+const cible = CIS.length > 0 ? ` — ${CIS.join(', ')}` : '';
+console.log(`découpeur v${PARSER_VERSION}${TOUT ? ' — tout rejouer' : ''}${cible}${SEC ? ' — à blanc' : ''}\n`);
 
 const bilan = { traites: 0, sautes: 0, ok: 0, partiel: 0, echec: 0, rubriques: 0, erreurs: 0 };
 const manquantesFreq = new Map();
@@ -121,7 +129,7 @@ while (restant > 0) {
     for (const manquante of manquantes) manquantesFreq.set(manquante, (manquantesFreq.get(manquante) ?? 0) + 1);
     if (statut === 'echec' && echecs.length < 20) echecs.push(cle);
 
-    if (SEC) continue;
+    if (SEC || statut === 'echec') continue;
 
     // Réécriture complète du document : une rubrique disparue doit disparaître.
     const client = await pool.connect();
@@ -164,6 +172,7 @@ while (restant > 0) {
       await client.query('COMMIT');
     } catch (err) {
       await client.query('ROLLBACK');
+      process.exitCode = 1;
       console.error(`  ✗ ${cle} : ${err.message}`);
     } finally {
       client.release();
@@ -177,11 +186,11 @@ while (restant > 0) {
 
 // Rubriques des spécialités retirées : purgées, sauf si la BDPM paraît vide
 // ou en cours de chargement (garde-fou de purgerOrphelins).
-const orphelins = await purgerOrphelins(pool, { aBlanc: SEC });
+const orphelins = CIS.length ? { orphelins: 0 } : await purgerOrphelins(pool, { aBlanc: SEC });
 
 // Noms de molécule de la recherche dans les documents, d'après les compositions
 // chargées (sql/recherche.sql) : absents avant la première migration.
-const signatures = SEC ? null : await pool.query('SELECT docs.calculer_signatures() AS nombre')
+const signatures = SEC || CIS.length ? null : await pool.query('SELECT docs.calculer_signatures() AS nombre')
   .then(({ rows }) => rows[0].nombre)
   .catch((err) => { console.error(`\n  signatures non recalculées : ${err.message} — npm run db:recherche`); return null; });
 
@@ -232,3 +241,4 @@ if (echecs.length > 0) {
 
 console.log('');
 await pool.end();
+if (bilan.echec) process.exitCode = 1;

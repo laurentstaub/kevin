@@ -421,10 +421,26 @@ describe('API', { skip }, () => {
       assert.doesNotMatch(apres, /href="\/product\/61111115"/, 'DAFALGAN contient du lactose');
       assert.match(apres, /href="\/product\/61111117"/, 'PARACETAMOL ARROW n’en contient pas');
       assert.match(apres, /1 masquée/);
-      // 6.1 non lue : ni avec ni sans, la spécialité reste, marquée.
-      assert.match(apres, /href="\/product\/61111119">[^<]*<\/a><span class="excipients-item non-lu">non lu</);
+      const [resultats, inconnues] = apres.split(/compositions? à vérifier/);
+      assert.doesNotMatch(resultats, /href="\/product\/61111119"/);
+      assert.match(inconnues, /href="\/product\/61111119"/);
     });
   });
+
+  for (const [filtre, motif] of [['sans=lactose', 'AS liste,'], ['deglutition=1', 'array_agg(texte) AS textes']]) {
+    it(`masque les candidats si le filtre ${filtre} échoue`, async () => {
+      const enPanne = createApp({
+        query(sql, params) {
+          if (sql.includes(motif)) return Promise.reject(new Error('panne simulée'));
+          return pool.query(sql, params);
+        },
+      });
+      const res = await request(enPanne).get(`/product/61111114?${filtre}`).expect(200);
+      const bloc = res.text.split('id="alternatives"')[1];
+      assert.match(bloc, /Filtre indisponible/);
+      assert.doesNotMatch(bloc, /Aucune alternative|class="subst-categorie/);
+    });
+  }
 
   describe('interactions', () => {
     /** Champ de la rubrique 4.5 de la fiche : le CIS en `m`, la saisie en `avec`. */
@@ -555,6 +571,43 @@ describe('API', { skip }, () => {
       const juste = await request(app).get('/search?q=doliprane').expect(200);
       assert.doesNotMatch(juste.text, /Recherche corrigée/);
     });
+  });
+
+  it('sécabilité par CIS : sépare comprimé et effervescent, dosage et unité compris', async () => {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(`
+        INSERT INTO dbpm.cis_bdpm (code_cis, denomination_medicament, forme_pharmaceutique, etat_commercialisation)
+        VALUES ('61111991','DOLIPRANE 1000 mg, comprimé effervescent sécable','comprimé effervescent sécable','Commercialisée'),
+               ('61111992','DOLIPRANE 100 mg, comprimé','comprimé','Commercialisée');
+        INSERT INTO docs.rcp_sections
+          (code_cis, document_type, position, numero, libelle, profondeur, canonical, html, texte, source)
+        VALUES ('61111114','rcp',3,'3','Forme',1,true,'','Comprimé.','bdpm_html'),
+               ('61111991','rcp',3,'3','Forme',1,true,'','Comprimé effervescent sécable.','bdpm_html');
+      `);
+      const appli = createApp(client);
+      const chercher = async (question) => {
+        const page = await request(appli).get('/search').query({ q: question }).redirects(2).expect(200);
+        return page.text;
+      };
+      for (const dose of ['1000 mg', '1 g', '1 000 mg']) {
+        const html = await chercher(`Sécabilité du Doliprane ${dose} en comprimés ?`);
+        assert.doesNotMatch(html, /secabilite du en|61111992|61111119/);
+        const lignes = html.match(/<li class="lecture-forme">.*?<\/li>/gs);
+        assert.equal(lignes.length, 2);
+        assert.match(lignes[0], /61111114#rcp-3.*ne mentionne pas/s);
+        assert.doesNotMatch(lignes[0], /effervescent/);
+        assert.match(lignes[1], /61111991#rcp-3.*Comprimé effervescent sécable/s);
+      }
+      const cible = await chercher('Doliprane 1000 mg effervescent sécable');
+      assert.match(cible, /61111991#rcp-3/);
+      assert.doesNotMatch(cible, /61111114/);
+      assert.match(await chercher('Doliprane 1 mg sécable'), /Aucun comprimé commercialisé/);
+    } finally {
+      await client.query('ROLLBACK');
+      client.release();
+    }
   });
 
   // Question sur un produit nommé : sa rubrique forme par forme, le silence dit.

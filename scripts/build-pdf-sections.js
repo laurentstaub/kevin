@@ -19,6 +19,7 @@ import { splitDocument, PARSER_VERSION } from '../src/split.js';
  *   npm run build-pdf-sections -- --dry-run   # mesurer sans écrire en base
  *   npm run build-pdf-sections -- --all       # rejouer tout
  *   npm run build-pdf-sections -- --cis 62474215,66747729 --all   # rejouer ceux-là
+ *   npm run build-pdf-sections -- --renouveler --cis 62474215   # relire la fiche et le PDF
  * Cache (.cache/pdf) des liens et des PDF : une reprise ne redemande rien.
  */
 
@@ -32,6 +33,7 @@ const valeur = (option, defaut) => {
 };
 
 const TOUT = flag('all');
+const RENOUVELER = flag('renouveler');
 const SEC = flag('dry-run');
 const LIMITE = Number.parseInt(valeur('limit', ''), 10) || null;
 const CIS = valeur('cis', '')
@@ -45,7 +47,7 @@ const PAUSE_PDF_MAX = 8000;
 const TENTATIVES = 6;
 // Au-delà, l'EMA refuse tout : inutile d'insister.
 const ABANDONS_AVANT_ARRET = 40;
-const CACHE = path.join(ROOT, '.cache', 'pdf');
+const CACHE = path.join(process.env.MEDIPILE_CACHE || path.join(ROOT, '.cache'), 'pdf');
 const LIENS = path.join(CACHE, 'liens.json');
 
 const UA = { 'User-Agent': 'dr-kevin/2.0 (découpage de RCP, usage interne)' };
@@ -67,7 +69,7 @@ try {
 await mkdir(CACHE, { recursive: true });
 
 const pool = createPool({ statement_timeout: 0 });
-await pool.query(await readFile(path.join(ROOT, 'sql', 'sections.sql'), 'utf8'));
+if (!SEC) await pool.query(await readFile(path.join(ROOT, 'sql', 'sections.sql'), 'utf8'));
 
 // ------------------------------------------------------------- documents
 
@@ -136,9 +138,9 @@ const enregistrerLiens = async () => {
 };
 
 async function resoudreLien(cis) {
-  if (cis in liens) return liens[cis]; // null = fiche sans PDF, déjà constaté
+  if (liens[cis] && !RENOUVELER) return liens[cis];
 
-  const reponse = await fetch(fiche(cis), { headers: UA, redirect: 'follow' });
+  const reponse = await fetch(fiche(cis), { headers: UA, redirect: 'follow', signal: AbortSignal.timeout(30000) });
   await dormir(PAUSE);
 
   // 404 : CIS disparu de la BDPM, traité comme une fiche sans lien et mémorisé.
@@ -177,20 +179,23 @@ const nomLocal = (url) => {
 
 /** URL abandonnées pendant cette exécution. */
 const perdues = new Map();
+const telecharges = new Set();
 
 async function recupererPdf(url) {
   const fichier = nomLocal(url);
-  try {
-    return { buffer: await readFile(fichier), fichier };
-  } catch {
-    /* absent du cache */
+  if (!RENOUVELER || telecharges.has(url)) {
+    try {
+      return { buffer: await readFile(fichier), fichier };
+    } catch (err) {
+      if (err.code !== 'ENOENT') throw err;
+    }
   }
 
   // Un PDF sert plusieurs CIS : un refus ne se paie qu'une fois.
   if (perdues.has(url)) throw new Error(perdues.get(url));
 
   for (let essai = 1; essai <= TENTATIVES; essai += 1) {
-    const reponse = await fetch(url, { headers: UA, redirect: 'follow' });
+    const reponse = await fetch(url, { headers: UA, redirect: 'follow', signal: AbortSignal.timeout(90000) });
 
     // Débit limité : respecter Retry-After et ralentir pour le reste de l'exécution.
     if (reponse.status === 429 || reponse.status === 503) {
@@ -215,6 +220,7 @@ async function recupererPdf(url) {
     }
 
     await writeFile(fichier, buffer);
+    telecharges.add(url);
     await dormir(pausePdf);
     bilan.telecharges += 1;
     return { buffer, fichier };
@@ -318,13 +324,14 @@ for (const cible of cibles) {
     });
   }
 
-  if (SEC) continue;
+  if (SEC || statut === 'echec') continue;
 
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
 
     for (const resultat of resultats) {
+      if (resultat.statut === 'echec') continue;
       if (enHtml.has(`${cible.code_cis}|${resultat.type}`)) {
         bilan.html += 1;
         continue;
@@ -365,6 +372,7 @@ for (const cible of cibles) {
     await client.query('COMMIT');
   } catch (err) {
     await client.query('ROLLBACK');
+    process.exitCode = 1;
     soucis.push({ cis: cible.code_cis, motif: `écriture : ${err.message}` });
   } finally {
     client.release();
@@ -406,3 +414,4 @@ if (soucis.length > 0) {
 
 console.log(`\n  Cache dans ${path.relative(ROOT, CACHE)} — supprimable sans risque.\n`);
 await pool.end();
+if (bilan.echec) process.exitCode = 1;

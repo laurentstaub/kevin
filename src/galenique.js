@@ -7,20 +7,38 @@
  */
 import { deaccent } from './text.js';
 
-/** « doses égales », « demi-doses égales », « deux-demi doses égales ». */
-const EGALES = '(?:deux[ -])?(?:demi[ -]?)?doses egales';
+/**
+ * « doses égales », « deux demi-doses », « 2 parties égales », « dose égale » :
+ * une demi-dose est égale par définition, le reste doit le dire.
+ */
+const EGALES = '(?:(?:deux|2)[ -])?(?:demi[ -]?doses?(?: egales?)?|(?:doses?|parts|parties|moities) egales?)';
+/** Ce que la barre divise, quand la phrase le nomme : « ne divise pas le comprimé en… ». */
+const OBJET = '(?:le |la |les )?(?:comprimes? (?:pellicules? )?)?';
 /** Barre de cassure qui ne divise pas en doses égales : à vérifier avant tout « sécable ». */
+const BARRE_INACTIVE = /n'est pas destinee? a (?:briser|casser|diviser|couper|fractionner)/;
 const PRISE_SEULE = [
-  new RegExp(`ne (?:le |la |les )?divise(?:nt)? pas en ${EGALES}`),
-  new RegExp(`(?:et )?non (?:pas )?(?:pour |de )?(?:le |la )?diviser en ${EGALES}`),
-  /n'est pas destinee a (?:briser|casser|diviser|couper)/,
+  new RegExp(`ne (?:le |la |les )?divise(?:nt)? pas ${OBJET}en ${EGALES}`),
+  new RegExp(`ne (?:permet(?:tent)?|ser[a-z]*) pas (?:de |a )${OBJET}diviser ${OBJET}en ${EGALES}`),
+  new RegExp(`(?:et )?non (?:pas )?(?:pour |de |a )?${OBJET}diviser ${OBJET}en ${EGALES}`),
   /(?:seulement|uniquement) (?:a |de |pour )?faciliter la (?:prise|deglutition)/,
 ];
-const QUADRI = /quadrisecable/;
 /** Le mot, sauf nié : « non sécable », « ne sont pas sécables ». */
 const SECABLE_MOT = /(?<!non[ -])(?<!pas )\bsecables?\b/;
-// « peut être divisé en doses égales », « peuvent être divisés en deux parties égales », « peut-être » (sic).
-const DIVISIBLE = /peu[a-z]*[ -]etre (?:divise|coupe|casse)e?s? en (?:deux |quatre )?(?:(?:demi-?)?doses|quarts|parties egales|moities)/;
+// « peut être divisé en doses égales », « peuvent ainsi être divisés en deux parties égales »,
+// « fractionné en quatre parties égales », « en deux ou quatre doses égales », « peut-être » (sic).
+const NOMBRE = '(?:deux|2|trois|3|quatre|4)';
+const PEUT_DIVISER = '(?<!\\bne )\\b(?:peut|peuvent)[ -](?:ainsi |donc |aussi )?etre (?:ainsi |donc |aussi )?(?:divise|coupe|casse|fractionne)e?s? en ';
+const PEUT_DIVISER_RE = new RegExp(PEUT_DIVISER);
+const DOSES_EGALES = new RegExp(
+  `${PEUT_DIVISER}(?:${NOMBRE}(?: ou ${NOMBRE})? )?(?:(?:demi[ -]?)?doses|parts|parties|moities) egales\\b`,
+);
+const DIVISIBLE = new RegExp(
+  `${PEUT_DIVISER}(?:${NOMBRE}(?: ou ${NOMBRE})? )?(?:(?:demi-?)?doses|quarts|parties egales|moities)`,
+);
+/** Le mot, ou la division en quatre : « peut être divisé en 4 doses égales », « en quarts ». */
+const QUADRI = new RegExp(
+  `quadrisecable|${PEUT_DIVISER}(?:(?:${NOMBRE} ou )?(?:quatre|4) (?:doses|parties egales|quarts)|quarts)`,
+);
 const PAS_SECABLE = /\b(?:n'est|ne sont) pas secables?\b/;
 const NON_SECABLE = new RegExp(`\\bnon[ -]secables?\\b|${PAS_SECABLE.source}`);
 /**
@@ -29,54 +47,93 @@ const NON_SECABLE = new RegExp(`\\bnon[ -]secables?\\b|${PAS_SECABLE.source}`);
  * par deux » ni « divisée en deux prises ».
  */
 const NE_PAS_COUPER = /(?:\bne (?:doi[a-z]*|peu[a-z]*|faut|pas)\b|\bni\b|\bsans (?:etre|les?|la)\b)[^.;:]{0,60}?\b(?:divis|coup|cass|bris)(?:e|es|ee|ees|er)\b(?! par| en (?:deux|2|trois|3|plusieurs) (?:prises|doses|administrations))/;
+/**
+ * La même consigne en rubrique 3, sous sa seule forme explicite (« Le comprimé
+ * ne doit pas être divisé. ») : la description y dit aussi « ni rond ni ovale,
+ * blanc cassé ».
+ */
+const CONSIGNE_FORME = /\bne (?:doi[a-z]*|peu[a-z]*) pas etre (?:divis|coup|cass|bris|fractionn)(?:e|es|ee|ees)\b/;
 /** Sujet d'une consigne qui porte sur la posologie, pas sur le comprimé. */
 const POSOLOGIE = /\b(?:posologies?|doses? (?:quotidienne|journaliere|totale|d'entretien|initiale)s?)\b/;
 
 /** Phrases d'un texte, sans couper sur les décimales. */
 const phrases = (texte) => texte.split(/(?<=[.!?])\s+(?=\S)/).map((phrase) => phrase.trim()).filter(Boolean);
-const plier = (phrase) => deaccent(phrase).toLowerCase().replaceAll('’', "'");
+const plier = (phrase) => deaccent(phrase).toLowerCase().replaceAll('’', "'").replace(/[‐‑]/g, '-');
+
+const MG = /\b(\d+(?:\s\d{3})*(?:[.,]\d+)?)\s*mg\b/gi;
+const enMg = (nombre) => Number(nombre.replace(/\s/g, '').replace(',', '.'));
+
+/** Un RCP peut décrire plusieurs comprimés sous des intertitres successifs. */
+function formeDuDosage(texte, dosage) {
+  if (!texte || dosage == null) return texte;
+  const titres = [...texte.matchAll(MG)].filter(({ index, 0: mg }) =>
+    /^,?\s+comprimés?(?=[\s.,]|$)/iu.test(texte.slice(index + mg.length))
+    || /comprimés? à croquer\s+$/iu.test(texte.slice(0, index)));
+  if (titres.length < 2) return texte;
+  const cible = titres.findIndex((titre) => enMg(titre[1]) === dosage);
+  if (cible < 0) return texte;
+  const bornes = titres.map(({ index }) => texte.lastIndexOf('. ', index) + 1);
+  if (new Set(bornes).size !== bornes.length) return texte;
+  return [texte.slice(0, bornes[0]), texte.slice(bornes[cible], bornes[cible + 1])].join(' ');
+}
 
 /**
  * @param {string|null} texte  texte de la rubrique 3
  * @param {{ [numero: string]: string|null }} consignes  rubriques 4.2 et 4.4
- * @returns {{ valeur: 'secable'|'quadrisecable'|'prise-seule'|'non-secable'|'ne-pas-couper', phrase: string, rubrique: string }|null}
- *   null quand le RCP ne dit rien, ou se contredit (plusieurs dosages dans un même RCP)
+ * @param {string} denomination nom BDPM avec dosage
+ * @returns {{ valeur: string, phrase: string, rubrique: string, autre?: {phrase: string, rubrique: string} }|null}
+ *   null uniquement en l’absence de mention exploitable.
  */
-export function lireSecabilite(texte, consignes = {}) {
-  const sources = [['3', texte], ...Object.entries(consignes)].filter(([, contenu]) => contenu);
+export function lireSecabilite(texte, consignes = {}, denomination = '') {
+  const dosages = [...String(denomination).matchAll(MG)];
+  const dosage = dosages.length === 1 ? enMg(dosages[0][1]) : null;
+  const sources = [['3', formeDuDosage(texte, dosage)], ...Object.entries(consignes)]
+    .filter(([, contenu]) => contenu)
+    .map(([rubrique, contenu]) => [rubrique, phrases(contenu.replace(/\s+/g, ' '))
+      .filter((phrase) => phrase.length <= 500)
+      .map((phrase) => ({ phrase, plie: plier(phrase) }))]);
   const trouve = (motif, numeros, garde = () => true) => {
-    for (const [rubrique, contenu] of sources) {
+    for (const [rubrique, lignes] of sources) {
       if (!numeros.includes(rubrique)) continue;
-      const phrase = phrases(contenu.replace(/\s+/g, ' ')).find((candidate) => {
-        const plie = plier(candidate);
-        return candidate.length <= 500 && motif.test(plie) && garde(plie);
-      });
-      if (phrase) return { phrase, rubrique };
+      const ligne = lignes.find(({ plie }) => motif.test(plie) && garde(plie));
+      if (ligne) return { phrase: ligne.phrase, rubrique };
     }
     return null;
   };
   const tout = sources.map(([rubrique]) => rubrique);
   const avec = (valeur, lu) => ({ valeur, ...lu });
 
-  const priseSeule = PRISE_SEULE.map((motif) => trouve(motif, tout)).find(Boolean);
-  if (priseSeule) return avec('prise-seule', priseSeule);
-
-  const quadri = trouve(QUADRI, ['3']);
-  const secable = trouve(SECABLE_MOT, ['3']) ?? trouve(DIVISIBLE, ['3']);
-  const non = trouve(NON_SECABLE, ['3']);
   const consignes4 = tout.filter((rubrique) => rubrique !== '3');
-  const consigne = trouve(NE_PAS_COUPER, consignes4, (plie) => !POSOLOGIE.test(plie)) ?? trouve(PAS_SECABLE, consignes4);
-  // « 50 mg : non sécables … 100 mg : sécables » : la bande ne tranche pas.
-  if ((quadri || secable) && (non || consigne)) return null;
-  if (quadri) return avec('quadrisecable', quadri);
-  if (secable) return avec('secable', secable);
-  // La consigne dit plus que la description : « ne pas couper » plutôt que « non sécable ».
+  const horsPosologie = (plie) => !POSOLOGIE.test(plie);
+  const division = (motif) => trouve(motif, ['3']) ?? trouve(motif, consignes4, (plie) => {
+    const cible = plie.split(PEUT_DIVISER_RE)[0].matchAll(MG).next().value;
+    return horsPosologie(plie) && (!cible || dosage === enMg(cible[1]));
+  });
+  const inactive = trouve(BARRE_INACTIVE, tout, (plie) => !/faciliter la (?:prise|deglutition)/.test(plie));
+  const priseSeule = PRISE_SEULE.map((motif) => trouve(motif, tout)).find(Boolean);
+  const quadri = trouve(QUADRI, ['3']);
+  const egales = division(DOSES_EGALES);
+  // En 4.2, « sécable » seul peut désigner une autre spécialité.
+  const secable = division(DIVISIBLE) ?? trouve(SECABLE_MOT, ['3']);
+  const non = trouve(NON_SECABLE, ['3']);
+  // Si la prise est explicitement permise, une limite sur la dose ne l’interdit pas.
+  const limiteDose = /divises? en (?:deux |2 )?(?:demi[ -]?)?doses egales|divise dans le but d'administrer une partie de dose/;
+  const consigne = trouve(NE_PAS_COUPER, consignes4, (plie) => horsPosologie(plie) && !(priseSeule && limiteDose.test(plie)))
+    ?? trouve(CONSIGNE_FORME, ['3']) ?? trouve(PAS_SECABLE, consignes4);
+
+  // Un conflit bloque le repli BDPM. Le lien vise la restriction, l’infobulle cite les deux.
+  const restriction = consigne ?? non ?? inactive ?? priseSeule;
+  const permission = quadri ?? egales ?? secable;
+  if (restriction && permission && (consigne || non || quadri || egales)) {
+    return { valeur: 'conflit', ...restriction, autre: permission };
+  }
+  if (inactive) return { ...avec('barre-inactive', inactive), autre: consigne };
   if (consigne) return avec('ne-pas-couper', consigne);
+  if (priseSeule) return avec('prise-seule', priseSeule);
   if (non) return avec('non-secable', non);
-  // Rubrique 3 muette : une permission écrite en 4.2. Pas le mot seul, qui y
-  // nomme souvent une autre spécialité (« un comprimé sécable à 100 mg est disponible »).
-  const permis = trouve(DIVISIBLE, consignes4, (plie) => !POSOLOGIE.test(plie));
-  return permis ? avec('secable', permis) : null;
+  if (quadri) return avec('quadrisecable', quadri);
+  if (egales) return avec('doses-egales', egales);
+  return secable ? avec('secable', secable) : null;
 }
 
 /**
@@ -90,17 +147,30 @@ export function secabiliteDeForme(forme) {
   return null;
 }
 
+/**
+ * Sécabilité écrite dans le nom seul : « MELOXICAM EG 15 mg, comprimé sécable »
+ * a pour forme BDPM « comprimé » et un RCP qui se tait.
+ */
+export function secabiliteDeNom(denomination) {
+  // Après la dernière virgule : la forme, pas le nom de marque.
+  const forme = String(denomination ?? '').split(',').at(-1).trim();
+  return secabiliteDeForme(forme);
+}
+
 /** Libellés courts de la bande. */
 export const SECABILITE = {
-  secable: 'sécable',
-  quadrisecable: 'quadrisécable',
-  'prise-seule': 'barre de prise seule',
-  'non-secable': 'non sécable',
-  'ne-pas-couper': 'ne pas couper',
+  secable: 'Sécable',
+  'doses-egales': 'Doses égales',
+  quadrisecable: 'Quadrisécable',
+  'prise-seule': 'Prise uniquement',
+  'barre-inactive': 'Barre non fonctionnelle',
+  'non-secable': 'Non sécable',
+  'ne-pas-couper': 'Ne pas couper',
+  conflit: 'Vérifier le RCP',
 };
 
 /** Sécabilité d'une spécialité d'après ses rubriques 3, 4.2 et 4.4 déjà découpées ; null si muettes. */
-export async function getSecabilite(pool, cis) {
+export async function getSecabilite(pool, cis, denomination) {
   const { rows } = await pool.query(
     `SELECT DISTINCT ON (numero) numero, texte, document_type, position
      FROM docs.rcp_sections
@@ -108,9 +178,13 @@ export async function getSecabilite(pool, cis) {
      ORDER BY numero, (document_type = 'rcp') DESC, position`,
     [cis],
   );
+  return secabiliteDesRubriques(rows, denomination);
+}
+
+export function secabiliteDesRubriques(rows, denomination) {
   const rubrique = (numero) => rows.find((row) => row.numero === numero);
   const texte = (numero) => rubrique(numero)?.texte ?? null;
-  const lu = lireSecabilite(texte('3'), { '4.2': texte('4.2'), '4.4': texte('4.4') });
+  const lu = lireSecabilite(texte('3'), { '4.2': texte('4.2'), '4.4': texte('4.4') }, denomination);
   if (!lu) return null;
   // Ancre de la rubrique citée dans la fiche : la bande y mène.
   const source = rubrique(lu.rubrique);

@@ -323,6 +323,34 @@ Les produits trouvés par substance qui portent aussi le terme dans leur nom son
 dénomination. Cette exclusion est faite **avant** la borne, sinon elle ne
 protège de rien.
 
+## Contrôler les données après un chargement
+
+Après l’import du catalogue Dispomed, `npm run actualiser-bdpm` simule la
+collecte. Ajouter `-- --appliquer` pour mettre à jour les informations ANSM,
+collecter les RCP manquants, découper HTML et PDF puis contrôler les données.
+La collecte retente après 30 jours les absences signalées par la BDPM.
+Pour relire une spécialité précise, y compris son PDF, utiliser par exemple
+`npm run actualiser-bdpm -- --cis 68288032 --appliquer`. Cette variante ciblée
+ne touche pas aux informations ANSM.
+
+La passe normale réutilise les documents déjà présents. Pour renouveler les
+sources existantes, `npm run collect-documents -- --renouveler --limit 100`
+inclut les RCP HTML de plus de 90 jours, à faire suivre de `npm run build-sections`.
+`npm run build-pdf-sections -- --renouveler` relit les liens et PDF de l’EMA.
+Utiliser `--cis` pour limiter les téléchargements. Ces commandes écrivent dans
+la base configurée. Le [guide de déploiement](docs/deploiement-heroku.md)
+précise l’ordre des opérations et la mise à jour indépendante de l’ANSM.
+
+`npm run check-donnees` vérifie la collecte, le découpage, le classement ATC et la
+fraîcheur des sources. Le code de sortie vaut 1 en cas de rupture. Pour un bilan
+seul, utiliser `npm run check-donnees -- --tolerant`.
+
+Le taux de découpage porte sur les documents collectés. Le bilan séparé des
+spécialités commercialisées compte aussi celles sans RCP et indique les lacunes
+des rubriques 4.5 et 6.1. Une absence peut être légitime. Pour les informations
+ANSM, la date de début la plus récente sert d'indice, pas de date d'import.
+En cas d'alerte, comparer avec le [fichier officiel de la BDPM](https://base-donnees-publique.medicaments.gouv.fr/download/CIS_InfoImportantes.txt).
+
 ## Découpage des documents en rubriques
 
 ```bash

@@ -141,6 +141,39 @@ describe('ancres sans href', () => {
   });
 });
 
+describe('liens fleuves', () => {
+  const signalement = 'https://signalement.social-sante.gouv.fr';
+  const lien = (texte) => `<a href="${signalement}"><span style="color:windowtext;text-decoration:none">${texte}</span></a>`;
+  const prose = 'L’éplérénone présente une sélectivité relative dans sa fixation aux récepteurs minéralocorticoïdes. '.repeat(3);
+
+  it('retire un lien resté ouvert, sur tous les paragraphes qu’il couvre, et garde le texte', () => {
+    const html = sanitizeDocument(
+      `<p>Site internet : ${lien(signalement)}</p><p>${lien('Classe pharmacothérapeutique : diurétiques.')}</p><p>${lien(prose)}</p>`,
+    );
+    assert.equal((html.match(/<a /g) ?? []).length, 1, 'seul le lien dont le texte est l’adresse reste');
+    assert.match(html, /<a href="https:\/\/signalement[^>]*><span>https:\/\/signalement\.social-sante\.gouv\.fr<\/span><\/a>/);
+    assert.match(html, /<p><span>Classe pharmacothérapeutique : diurétiques\.<\/span><\/p>/);
+    assert.ok(html.includes('sélectivité relative'));
+  });
+
+  it('un paragraphe entier en lien perd le lien même s’il finit par l’adresse', () => {
+    const html = sanitizeDocument(`<p>${lien(`${prose} Site internet : ${signalement}`)}</p>`);
+    assert.ok(!html.includes('<a '));
+    assert.ok(html.includes(`Site internet : ${signalement}`));
+  });
+
+  it('laisse un titre long en lien, et les liens des autres adresses', () => {
+    const titre = 'Antiépileptiques pendant la grossesse entre 2013 et 2021 : une étude du GIS EPI-PHARE met en évidence '
+      + 'une diminution de l’exposition au valproate et une augmentation de celle à d’autres antiépileptiques';
+    const html = sanitizeDocument(
+      `<p><a href="https://ansm.sante.fr/actualites/x">${titre}</a></p><p>${lien(prose)}</p><p><a href="#rcp-9">4.6</a></p>`,
+    );
+    assert.match(html, /<a href="https:\/\/ansm\.sante\.fr\/actualites\/x"/);
+    assert.match(html, /<a href="#rcp-9">4\.6<\/a>/);
+    assert.ok(!html.includes('signalement'));
+  });
+});
+
 describe('lienWeb', () => {
   it('garde http et https, écarte les autres schémas et le relatif', () => {
     assert.equal(lienWeb('https://www.has-sante.fr/jcms/c_1'), 'https://www.has-sante.fr/jcms/c_1');

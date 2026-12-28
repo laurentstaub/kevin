@@ -10,8 +10,9 @@
 import { importSql } from './groupes.js';
 import { formesDuProduit } from './specialites.js';
 import { elargir } from './thesaurus.js';
-import { echapperLike } from './text.js';
+import { deaccent, echapperLike, normaliserMilliers } from './text.js';
 import { isValidCis } from './validate.js';
+import { SECABILITE, secabiliteDesRubriques, secabiliteDeForme, secabiliteDeNom } from './galenique.js';
 
 /** La configuration de recherche est posée par sql/recherche.sql. */
 const LANGUE = 'french_nu';
@@ -298,6 +299,76 @@ function cisMoleculeSql(param) {
               FROM unnest(string_to_array(public.f_unaccent(lower(${param}::text)), ' ')) AS mot
               WHERE mot <> '')
      )`;
+}
+
+// La reconnaissance garde le nombre sans son unité. Quand la demande précise
+// une masse, comparer la masse entière et son unité, y compris « 1 g » et « 1000 mg ».
+function filtreMasse(molecule, question) {
+  const normalisee = normaliserMilliers(question);
+  const masses = [...normalisee.matchAll(/\b(\d+(?:[.,]\d+)?)\s*(mg|g|mcg|[µμu]g|microgrammes?)\b/gi)];
+  const mots = deaccent(molecule.trim().toLowerCase()).split(/\s+/);
+  if (masses.length !== 1) return { filtre: mots.join(' '), motif: null };
+  const [, nombre, unite] = masses[0];
+  const index = mots.indexOf(nombre.replace('.', ','));
+  if (index < 0 || mots.length === 1) return { filtre: mots.join(' '), motif: null };
+  const facteur = { g: 1000000, mg: 1000 }[unite.toLowerCase()] ?? 1;
+  const microgrammes = Number(nombre.replace(',', '.')) * facteur;
+  if (!Number.isSafeInteger(microgrammes) || microgrammes <= 0) return { filtre: mots.join(' '), motif: null };
+  mots.splice(index, 1);
+  const formes = [[1, '(?:[µμu]g|mcg|microgrammes?)'], [1000, 'mg'], [1000000, 'g']]
+    .map(([diviseur, symbole]) => String(microgrammes / diviseur).replace('.', '[.,]') + '[[:space:]]*' + symbole);
+  const affichage = [...mots];
+  affichage.splice(index, 0, nombre, unite);
+  return { filtre: mots.join(' '), affichage: affichage.join(' '), motif: `(^|[^0-9.,])(?:${formes.join('|')})([^a-z]|$)` };
+}
+
+/** Une ligne par CIS, même quand les formes partagent le même texte ou qu'une rubrique manque. */
+export async function comparerSecabilite(pool, molecule, page, question) {
+  const { filtre, motif, affichage } = filtreMasse(molecule, question);
+  const { rows } = await pool.query(
+    `WITH ${cisMoleculeSql('$1')},
+     candidats AS (
+       SELECT m.code_cis, m.denomination_medicament AS nom, m.forme_pharmaceutique AS forme,
+              public.f_unaccent(lower(m.denomination_medicament)) LIKE split_part($1, ' ', 1) || ' %' AS marque
+       FROM dbpm.cis_bdpm m JOIN cis_molecule USING (code_cis)
+       WHERE m.etat_commercialisation = 'Commercialisée'
+         AND public.f_unaccent(lower(m.denomination_medicament)) LIKE '%comprime%'
+         AND ($4::text IS NULL OR lower(m.denomination_medicament) ~ $4)
+     ),
+     selection AS (
+       SELECT *, count(*) OVER ()::int AS total FROM candidats
+       WHERE marque OR NOT EXISTS (
+            SELECT 1 FROM dbpm.cis_bdpm marque_connue
+            WHERE public.f_unaccent(lower(marque_connue.denomination_medicament)) LIKE split_part($1, ' ', 1) || ' %'
+          )
+          OR EXISTS (SELECT 1 FROM dbpm.cis_compo_bdpm substance
+                     WHERE substance.code_cis = candidats.code_cis AND substance.nature_composant = 'SA'
+                       AND public.f_unaccent(lower(substance.denomination_substance)) = split_part($1, ' ', 1))
+       ORDER BY length(nom), nom, code_cis LIMIT $2 OFFSET $3
+     )
+     SELECT m.*, s.numero, s.texte, s.document_type, s.position
+     FROM selection m LEFT JOIN LATERAL (
+       SELECT DISTINCT ON (numero) numero, texte, document_type, position
+       FROM docs.rcp_sections
+       WHERE code_cis = m.code_cis AND numero IN ('3','4.2','4.4') AND document_type <> 'notice'
+       ORDER BY numero, (document_type = 'rcp') DESC, position
+     ) s ON true
+     ORDER BY length(m.nom), m.nom, m.code_cis`,
+    [echapperLike(filtre), PAR_PAGE, (page - 1) * PAR_PAGE, motif],
+  );
+  const lignes = [];
+  for (const [cis, rubriques] of Map.groupBy(rows, (row) => row.code_cis)) {
+    const { nom, forme } = rubriques[0];
+    const lu = secabiliteDesRubriques(rubriques, nom) ?? secabiliteDeForme(forme) ?? secabiliteDeNom(nom);
+    const source = rubriques.find((row) => row.numero === '3') ?? rubriques[0];
+    const ancre = lu?.ancre ?? (source.numero ? `${source.document_type}-${source.position}` : null);
+    lignes.push({
+      cis, nom, ancre, libelle: lu ? SECABILITE[lu.valeur] : null,
+      citations: [lu, lu?.autre].filter((mention) => mention?.rubrique),
+      documente: Boolean(source.numero),
+    });
+  }
+  return { lignes, total: rows[0]?.total ?? 0, affichage };
 }
 
 /** Rédactions différentes d'une même rubrique montrées au plus : les plus répandues. */

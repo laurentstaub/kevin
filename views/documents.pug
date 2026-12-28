@@ -15,6 +15,7 @@ block content
   //- Question interprétée : le champ garde la question telle que tapée.
   +barreSituation(null, etat.question || query)
 
+  - const moleculeAffichee = comparaison?.affichage || etat.molecule
   main.corps
     header.doc-entete
       h1.section-titre Dans les documents
@@ -30,7 +31,7 @@ block content
           if etat.ia
             | Question « #{etat.question} » interprétée par Kevin, l'IA de Médipile. Résultats : texte officiel des RCP.
           else
-            | « #{etat.molecule} » reconnu comme médicament : résultats limités à ses spécialités.
+            | « #{moleculeAffichee} » reconnu comme médicament : résultats limités à ses spécialités.
           |
           a(href=lien({ mode: 'documents', requete: etat.question, brut: '1' })) Chercher tel quel
 
@@ -42,11 +43,11 @@ block content
             //- Deux gestes distincts : le nom mène aux spécialités de la molécule ;
             //- la croix retire le filtre et cherche dans toutes les molécules.
             span.jeton.jeton-double
-              a.jeton-nom(href=lien({ mode: 'nom', requete: etat.molecule })
-                title=`Spécialités : ${dci(etat.molecule)}`)= dci(etat.molecule)
+              a.jeton-nom(href=lien({ mode: 'nom', requete: moleculeAffichee })
+                title=`Spécialités : ${dci(moleculeAffichee)}`)= dci(moleculeAffichee)
               a.jeton-croix(href=lien(etat, { molecule: null })
                 title="Retirer ce filtre : chercher dans toutes les molécules"
-                aria-label=`Retirer le filtre ${dci(etat.molecule)}`) ×
+                aria-label=`Retirer le filtre ${dci(moleculeAffichee)}`) ×
           if rubrique
             //- Le jeton retire le filtre d'un clic.
             a.jeton(href=lien(etat, { rubrique: null })
@@ -54,7 +55,10 @@ block content
               | rubrique #{rubrique}
               span.jeton-croix ×
           span.etat-compte
-            | #{documents.total.toLocaleString('fr-FR')} rubrique#{documents.total > 1 ? 's' : ''}
+            if comparaison
+              | #{comparaison.total} spécialité#{comparaison.total > 1 ? 's' : ''} commercialisée#{comparaison.total > 1 ? 's' : ''}
+            else
+              | #{documents.total.toLocaleString('fr-FR')} rubrique#{documents.total > 1 ? 's' : ''}
             //- Toutes classées, seules les premières détaillées : le dire.
             if documents.borne
               |  · #{documents.molecules.toLocaleString('fr-FR')} molécules, les #{documents.moleculesMax} premières détaillées
@@ -81,6 +85,35 @@ block content
       p.vide= panne
     else if notice
       p.vide= notice
+    else if comparaison
+      if !comparaison.lignes.length
+        p.vide Aucun comprimé commercialisé trouvé pour cette sélection.
+      else
+        ul.lecture
+          each ligne in comparaison.lignes
+            li.lecture-forme
+              span.lecture-tete
+                a.lecture-nom(href=`/product/${ligne.cis}${ligne.ancre ? '#' + ligne.ancre : ''}`)= specialite(ligne.nom)
+                = ' · '
+                if ligne.libelle
+                  strong= ligne.libelle
+                  if !ligne.citations.length
+                    span.lecture-etat  (BDPM)
+                else if ligne.documente
+                  span.lecture-etat Le RCP lu ne mentionne pas de consigne reconnue.
+                else
+                  span.lecture-etat Rubriques 3, 4.2 et 4.4 indisponibles
+              each citation in ligne.citations
+                span.lecture-texte
+                  span.lecture-etat= `RCP ${citation.rubrique} · `
+                  = citation.phrase
+      if comparaison.total > parPage || page > 1
+        nav.pages(aria-label="Pagination des spécialités")
+          if page > 1
+            a.page-prec(href=lien(etat, { page: page - 1 })) ← Précédentes
+          if comparaison.total > page * parPage
+            a.page-suiv(href=lien(etat, { page: page + 1 })) Suivantes →
+      a.elargi-exact(href=lien(etat, { brut: '1' })) Chercher dans toutes les rubriques
     else if lecture
       //- Une rubrique lue pour le médicament, rédaction par rédaction, citée
       //- telle quelle. Le silence se dit : « ne mentionne pas », vide, absente.

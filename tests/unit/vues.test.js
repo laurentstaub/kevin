@@ -749,8 +749,8 @@ describe('rendu des gabarits', () => {
 
   it('filtre « sans … » : puces, masqués comptés, étiquettes, et le vide dit', () => {
     const filtre = (categories, masques) => ({
-      optionsAlternatives: 3,
-      alternatives: { groupe: null, categories },
+      optionsAlternatives: categories.filter((cat) => cat.cle !== 'BLOQUE').flatMap((cat) => cat.lignes).length,
+      alternatives: { groupe: null, categories, aVerifier: [{ id: '3', denomination: 'Y 1 mg, comprimé' }] },
       parExcipient: {
         sans: ['lactose'], masques, categories,
         filtres: [
@@ -762,28 +762,27 @@ describe('rendu des gabarits', () => {
     const html = rendre('product', produit(filtre([
       { cle: 'SUBSTITUABLE', action: 'Génériques du groupe', detail: 'De droit', lignes: [
         { id: '2', denomination: 'X 1 mg, comprimé', role: 'Générique', excipients: { lu: true, courts: ['gélatine'] } },
-        { id: '3', denomination: 'Y 1 mg, comprimé', role: 'Générique', excipients: { lu: false, courts: [] } },
       ] },
     ], 1)));
     assert.match(html, /<details class="bloc en-ligne" id="alternatives" open/);
     // Filtre actif : le bloc est ouvert, son bouton le dit, avec les masqués.
     // Filtre actif : l'onglet Alternatives est choisi au chargement.
-    assert.match(html, /aria-controls="alternatives" aria-selected="true" tabindex="0" title="3 options · 1 masquée par le filtre"><span class="onglet-nom">Alternatives<\/span><span class="onglet-compte">3<\/span>/);
-    assert.match(html, /3 options · 1 masquée/);
+    assert.match(html, /aria-controls="alternatives" aria-selected="true" tabindex="0" title="1 option · 1 masquée par le filtre"><span class="onglet-nom">Alternatives<\/span><span class="onglet-compte">1<\/span>/);
+    assert.match(html, /1 option · 1 masquée/);
     assert.match(html, /class="filtre-excipient actif"[^>]*>lactose<span class="filtre-ici"> \(ce produit\)/);
     // Ôter le seul filtre actif ramène à la fiche sans paramètre ; en ajouter un les cumule.
     assert.match(html, /class="filtre-excipient actif" href="\?#alternatives" rel="nofollow"/);
     assert.match(html, /href="\?sans=lactose,gelatine#alternatives"/);
-    assert.match(html, /1 spécialité masquée : son RCP en indique/);
+    assert.match(html, /1 spécialité masquée car le RCP mentionne/);
     assert.match(html, /<span class="excipients-item">gélatine<\/span>/);
-    assert.match(html, /<span class="excipients-item non-lu">non lu<\/span>/);
+    assert.match(html, /1 composition à vérifier.*Y 1 mg/s);
     assert.doesNotMatch(html, /Aucune alternative sans/);
 
     // Tout masqué sauf les écartés : le bloc reste, le vide est dit, le filtre s'ôte.
     const vide = rendre('product', produit(filtre([
       { cle: 'BLOQUE', action: 'Non substituables', detail: '', lignes: [{ id: '5', denomination: 'Z', motif: 'Voie différente' }] },
     ], 2)));
-    assert.match(vide, /Aucune alternative sans lactose\./);
+    assert.match(vide, /Aucune alternative documentée ne répond aux filtres\./);
     assert.match(vide, /class="filtre-excipient actif"/);
   });
 

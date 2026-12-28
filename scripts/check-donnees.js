@@ -107,12 +107,31 @@ try {
       orphelins > 0 ? `${rubriques.toLocaleString('fr-FR')} rubriques encore cherchables : relancer build-sections` : null);
   }
 
+  // Le taux de découpage ignore les spécialités sans document collecté.
+  // Compter les manques sans assimiler toute absence à un défaut de collecte.
+  const { rows: [couverture] } = await pool.query(
+    `WITH rcp AS (
+       SELECT code_cis, bool_or(numero = '4.5' AND texte ~ '[[:alnum:]]') AS interactions,
+              bool_or(numero = '6.1' AND texte ~ '[[:alnum:]]') AS excipients
+       FROM docs.rcp_sections WHERE document_type = 'rcp' GROUP BY code_cis
+     )
+     SELECT count(*)::int AS total, count(rcp.code_cis)::int AS documents,
+            count(*) FILTER (WHERE interactions)::int AS interactions,
+            count(*) FILTER (WHERE excipients)::int AS excipients
+     FROM dbpm.cis_bdpm m LEFT JOIN rcp USING (code_cis)
+     WHERE m.etat_commercialisation = 'Commercialisée'`,
+  );
+  console.log(`         Sur ${couverture.total} spécialités commercialisées, `
+    + `${couverture.total - couverture.documents} sans RCP découpé, `
+    + `${couverture.total - couverture.interactions} sans 4.5 et ${couverture.total - couverture.excipients} sans 6.1 lisibles`);
+
   // ---- 4. Depuis quand rien n'a été écrit ? ------------------------------
   // Seule la date de dernière écriture n'est pas masquée par une moyenne.
   const { rows: [dates] } = await pool.query(
     `SELECT (SELECT max(last_updated) FROM dbpm.cis_documents)  AS collecte,
             (SELECT max(parsed_at)    FROM docs.document_parse) AS decoupage,
-            (SELECT max(date_amm)     FROM dbpm.cis_bdpm)       AS amm`,
+            (SELECT max(date_amm)     FROM dbpm.cis_bdpm)       AS amm,
+            (SELECT max(date_debut_securite) FROM dbpm.cis_infos_importantes) AS securite`,
   );
 
   // Pas de contrôle sur l'AMM la plus récente : elle vieillit d'elle-même, rechargement ou non.
@@ -120,12 +139,13 @@ try {
   for (const [cle, libelle, alerte, rupture] of [
     ['collecte', 'Dernière collecte de document', 90, 365],
     ['decoupage', 'Dernier découpage', 90, 365],
+    ['securite', 'Début de la dernière information ANSM', 90, 365],
   ]) {
     const jours = age(dates[cle], MAINTENANT);
     const etat = jours === null ? 'indeterminable'
       : jours >= rupture ? 'rupture' : jours >= alerte ? 'alerte' : 'ok';
     dire(etat, `${libelle} — ${jours === null ? 'date absente' : `il y a ${jours} jours`}`,
-      etat === 'rupture' ? `au-delà de ${rupture} jours, la chaîne est à l'arrêt` : null);
+      etat === 'rupture' ? `au-delà de ${rupture} jours, vérifier la source et son chargement` : null);
   }
 
   // Listes relevées à la main, sans source rechargeable : alerte si non vérifiées

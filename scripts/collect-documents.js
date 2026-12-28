@@ -6,6 +6,7 @@
  *   npm run collect-documents -- --limit 100           un premier lot
  *   npm run collect-documents                          tout ce qui manque
  *   npm run collect-documents -- --cis 60151544 --montrer   inspecter un cas
+ *   npm run collect-documents -- --renouveler --limit 100  inclure les RCP HTML de plus de 90 jours
  * Incrémental ; `.cache/documents/vus.json` retient les CIS sans document selon la BDPM.
  */
 
@@ -13,7 +14,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { ROOT, config } from '../src/config.js';
 import { createPool } from '../src/db.js';
-import { extraireDocument, lienPdf, pageSansDocument } from '../src/document-bdpm.js';
+import { absencesRecentes, extraireDocument, lienPdf, pageSansDocument } from '../src/document-bdpm.js';
 
 const args = process.argv.slice(2);
 const flag = (option) => args.includes(`--${option}`);
@@ -28,7 +29,7 @@ const LIMITE = Number.parseInt(valeur('limit', ''), 10) || null;
 const PAUSE = Number.parseInt(valeur('pause', '400'), 10);
 const CIS = valeur('cis', '').split(',').map((cis) => cis.trim()).filter(Boolean);
 
-const CACHE = path.join(ROOT, '.cache', 'documents');
+const CACHE = path.join(process.env.MEDIPILE_CACHE || path.join(ROOT, '.cache'), 'documents');
 const VUS = path.join(CACHE, 'vus.json');
 const UA = { 'User-Agent': 'dr-kevin/2.0 (collecte de RCP, usage interne)' };
 const dormir = (ms) => new Promise((reveil) => setTimeout(reveil, ms));
@@ -44,7 +45,7 @@ const pool = createPool({ statement_timeout: 0 });
 
 let vus = {};
 try {
-  vus = JSON.parse(await readFile(VUS, 'utf8'));
+  vus = absencesRecentes(JSON.parse(await readFile(VUS, 'utf8')));
 } catch { /* premier passage */ }
 
 // ------------------------------------------------------------- la liste
@@ -58,15 +59,18 @@ const { rows: cibles } = await pool.query(
                       WHERE p.code_cis = m.code_cis
                         AND p.etat_commercialisation ILIKE 'Déclaration de commercialisation%')
           AND coalesce(m.type_procedure_amm, '') !~* 'importation\\s+parall'
-          AND NOT EXISTS (SELECT 1 FROM dbpm.cis_documents d WHERE d.code_cis = m.code_cis))
+          AND NOT (m.code_cis = ANY($2::text[]))
+          AND NOT EXISTS (SELECT 1 FROM dbpm.cis_documents d WHERE d.code_cis = m.code_cis
+                          AND d.document_type IN ('rcp', 'rcp_notice')
+                          AND (NOT $3 OR d.document_type = 'rcp_notice'
+                               OR d.last_updated >= now() - interval '90 days')
+                          AND (coalesce(d.html_content, '') <> '' OR coalesce(d.file_path, '') <> '')))
    ORDER BY m.date_amm DESC NULLS LAST, m.code_cis
    ${LIMITE ? `LIMIT ${LIMITE}` : ''}`,
-  [CIS.length > 0 ? CIS : null],
+  [CIS.length > 0 ? CIS : null, Object.keys(vus), flag('renouveler')],
 );
 
-const restants = cibles.filter((cible) => CIS.length > 0 || !vus[cible.code_cis]);
-console.log(`\n${cibles.length.toLocaleString('fr-FR')} spécialité(s) sans document`
-  + `${restants.length !== cibles.length ? `, ${cibles.length - restants.length} déjà constatée(s) sans` : ''}`
+console.log(`\n${cibles.length.toLocaleString('fr-FR')} spécialité(s) à vérifier`
   + `${SEC ? ' — à blanc' : ''}\n`);
 
 const bilan = { html: 0, pdf: 0, absents: 0, illisibles: 0, erreurs: 0, redirections: 0 };
@@ -79,7 +83,7 @@ const fiche = (cis, typedoc) => (typedoc === 'R'
 
 // --------------------------------------------------------------- collecte
 
-for (const [i, cible] of restants.entries()) {
+for (const [i, cible] of cibles.entries()) {
   const cis = cible.code_cis;
   const trouves = [];
   let pdf = null;
@@ -88,7 +92,7 @@ for (const [i, cible] of restants.entries()) {
   /** Récupère une page et signale une redirection plutôt que de l'avaler. */
   const demander = async (typedoc) => {
     const url = fiche(cis, typedoc);
-    const reponse = await fetch(url, { headers: UA, redirect: 'follow' });
+    const reponse = await fetch(url, { headers: UA, redirect: 'follow', signal: AbortSignal.timeout(30000) });
     await dormir(PAUSE);
 
     // Une redirection signale que la source a bougé : la compter, pas la suivre en silence.
@@ -135,6 +139,7 @@ for (const [i, cible] of restants.entries()) {
     continue;
   }
 
+  if (trouves.length || pdf) delete vus[cis];
   if (trouves.length > 0) {
     bilan.html += trouves.length;
     if (!SEC) {
@@ -157,7 +162,11 @@ for (const [i, cible] of restants.entries()) {
     if (!SEC) {
       await pool.query(
         `INSERT INTO dbpm.cis_documents (code_cis, document_type, html_content, file_path, last_updated)
-         VALUES ($1, 'rcp_notice', '', $2, now())`,
+         VALUES ($1, 'rcp_notice', '', $2, now())
+         ON CONFLICT (code_cis, document_type) DO UPDATE SET
+           file_path = excluded.file_path, last_updated = now()
+         WHERE coalesce(cis_documents.html_content, '') = ''
+           AND cis_documents.file_path IS DISTINCT FROM excluded.file_path`,
         [cis, pdf],
       );
     }
@@ -167,7 +176,7 @@ for (const [i, cible] of restants.entries()) {
     // local, jamais mise en cache pour qu'elle revienne à la passe suivante.
     if (absent) {
       bilan.absents += 1;
-      vus[cis] = 'absent';
+      vus[cis] = Date.now();
       console.log(`  ${cis}  aucun document publié`);
     } else {
       bilan.illisibles += 1;
@@ -189,5 +198,7 @@ if (bilan.redirections > 0) {
 }
 for (const souci of soucis.slice(0, 10)) console.log(`  ${souci}`);
 if (!SEC && bilan.html > 0) console.log('\nEnsuite : npm run build-sections');
+if (!SEC && bilan.pdf > 0) console.log('Ensuite : npm run build-pdf-sections');
+if (bilan.erreurs || bilan.illisibles) process.exitCode = 1;
 
 await pool.end();

@@ -13,6 +13,10 @@ export function deaccent(value) {
     .normalize('NFC');
 }
 
+export function normaliserMilliers(texte) {
+  return String(texte ?? '').replace(/(\d)\s+(?=\d{3}\s*(?:mg|g|mcg|[µμu]g|microgrammes?)\b)/gi, '$1');
+}
+
 /**
  * Échappe les jokers de LIKE (`%`, `_`, et `\` qui les échappe) : une saisie
  * « %%% » ne doit pas valoir « tout ».

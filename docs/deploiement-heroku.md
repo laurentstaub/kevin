@@ -203,10 +203,47 @@ Contrôles :
 - Quelques recherches réelles : un nom, une molécule, une expression dans les documents, deux médicaments pour les interactions.
 - Une recherche dans les documents sur un mot courant (« grossesse ») : voir « Ce qui peut gêner ».
 
+## Informations importantes ANSM
+
+La [BDPM](https://base-donnees-publique.medicaments.gouv.fr/telechargement) génère
+`CIS_InfoImportantes.txt` à la demande. Le chargeur mensuel d’incident_scraper
+ne l’importe pas. Relancer ce contrôle entre deux chargements mensuels.
+
+```bash
+npm run actualiser-ansm
+npm run actualiser-ansm -- --appliquer
+```
+
+La première commande simule, la seconde écrit dans la base configurée.
+Pour rejouer exactement le même fichier, ajouter `--fichier chemin/vers/CIS_InfoImportantes.txt`
+aux arguments du script. Une application conserve le fichier intégral sous
+`.cache/ansm/`, y compris les informations sur des CIS absents du catalogue.
+Seuls les CIS présents dans `dbpm.cis_bdpm` alimentent les fiches. Le remplacement
+et la copie précédente dans `dbpm.cis_infos_importantes__prev` sont transactionnels.
+Une seconde application à contenu identique conserve cette sauvegarde.
+
+L’import refuse un format ou lien non reconnu, une date maximale en recul,
+moins de 5 000 lignes rattachées, une baisse supérieure à 20 % des lignes
+rattachées ou plus de 30 % hors catalogue. Ces seuils sont des garde-fous
+techniques à réexaminer si la BDPM change de périmètre.
+
+Le déploiement quotidien de Dispomed ne publie pas cette table. Pour actualiser
+Heroku entre deux chargements mensuels, cibler explicitement la base de Médipile
+avec `DATABASE_URL` et `PG_SSL=true`, simuler puis appliquer le même fichier.
+Vérifier également la copie locale avant le prochain envoi mensuel de Dispomed,
+qui remplace la table et exclut les sauvegardes `__prev`.
+
 ## Mises à jour mensuelles
 
-1. Le chargement local habituel (BDPM, puis `npm run collect-documents`, `npm run build-sections`, `npm run build-pdf-sections`).
-2. `deploy_prod.sh` de Dispomed : les tables communes de `dbpm`, `ref` et `public`, sans toucher à celles de Kevin.
+1. Après chargement local du catalogue BDPM par incident_scraper, lancer
+   `npm run actualiser-bdpm` pour simuler l’import ANSM, la collecte des manquants
+   et contrôler la base existante. Avec `npm run actualiser-bdpm -- --appliquer`,
+   les données sont écrites, les HTML et PDF découpés puis les contrôles exécutés.
+   Chaque étape est indépendante. Un code de sortie non nul demande de lire le
+   bilan, il n’annule pas les étapes réussies. Un retard ATC relève du chargement
+   des correspondances par Dispomed.
+2. `./deploy_prod.sh --mensuel` de Dispomed transfère les tables communes de
+   `dbpm`, `ref` et `substitution`, dont `dbpm.cis_infos_importantes`.
 3. Les tables de Kevin, en remplaçant les anciennes : les deux `pg_dump` de l'étape 4, puis `pg_restore --clean --if-exists`, avec la liste sans clés étrangères pour `dbpm`. Kevin lit des tables à jour une fois la commande finie. Pendant `docs`, la recherche dans les documents est indisponible quelques dizaines de minutes ; le reste fonctionne.
 
 ## Répétition du 21 octobre 2026

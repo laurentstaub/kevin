@@ -163,8 +163,8 @@ describe('routes, IA active', () => {
   });
 });
 
-// « couper le Lévothyrox ? » : le nom reconnu par la base, il ne restait que
-// « couper le », deux mots sans point d'interrogation, jamais envoyés à l'IA.
+// « prendre le Lévothyrox ? » : le nom reconnu par la base, il ne restait que
+// « prendre le », deux mots sans point d'interrogation, jamais envoyés à l'IA.
 describe('question qui nomme un médicament', () => {
   const poolLevothyrox = {
     query: async (sql, params) => (sql.includes('FROM unnest($1::text[]) AS mot')
@@ -176,23 +176,35 @@ describe('question qui nomme un médicament', () => {
   };
   const avant = { ...config.ia };
   const app = createApp(poolLevothyrox);
-  const QUESTION = 'couper le Lévothyrox ?';
+  const QUESTION = 'prendre le Lévothyrox ?';
 
   beforeEach(async () => {
     Object.assign(config.ia, { fournisseur: 'mistral', cleMistral: 'test', modele: 'test' });
     oublierInterpretations();
     await interpreterQuestion(QUESTION, {
-      appeler: async () => ({ molecule: 'lévothyrox', rubrique: '3', mots: 'divisé' }),
+      appeler: async () => ({ molecule: 'lévothyrox', rubrique: '4.2', mots: 'à jeun' }),
     });
   });
   after(() => Object.assign(config.ia, avant));
+
+  it('compare les formes pour la sécabilité même avec une interprétation IA en cache', async () => {
+    const question = 'couper le Lévothyrox ?';
+    await interpreterQuestion(question, {
+      appeler: async () => ({ molecule: 'lévothyrox', rubrique: '3', mots: 'divisé' }),
+    });
+    const res = await request(app).get('/search').query({ q: question }).expect(302);
+    const url = new URL(res.headers.location, 'http://x');
+    assert.equal(url.searchParams.get('q'), 'sécabilité');
+    assert.equal(url.searchParams.get('molecule'), 'levothyrox');
+    assert.equal(url.searchParams.has('ia'), false);
+  });
 
   it('envoie la question entière à l’IA, la molécule reste celle de la base', async () => {
     const res = await request(app).get(`/search?q=${encodeURIComponent(QUESTION)}`).expect(302);
     const url = new URL(res.headers.location, 'http://x');
     assert.equal(url.pathname, '/documents');
-    assert.equal(url.searchParams.get('q'), 'divisé');
-    assert.equal(url.searchParams.get('rubrique'), '3');
+    assert.equal(url.searchParams.get('q'), 'à jeun');
+    assert.equal(url.searchParams.get('rubrique'), '4.2');
     assert.equal(url.searchParams.get('molecule'), 'levothyrox');
     assert.equal(url.searchParams.get('ia'), '1');
   });

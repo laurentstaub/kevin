@@ -161,7 +161,7 @@ export function lireExcipients(rubrique2, rubrique61) {
     }
   }
 
-  return { lu: liste.trim() !== '', declares: notoire !== '', presents };
+  return { lu: /[\p{L}\p{N}]/u.test(liste), declares: notoire !== '', presents };
 }
 
 /** Rubriques 2 et 6.1 d'une spécialité, le RCP HTML de préférence au PDF converti. */
@@ -193,7 +193,7 @@ export async function excipientsDe(pool, cisListe) {
        WHERE code_cis = ANY($1::text[]) AND numero IN ('2', '6.1') AND document_type <> 'notice'
        GROUP BY code_cis
      )
-     SELECT t.code_cis, t.liste IS NOT NULL AS lu,
+     SELECT t.code_cis, coalesce(t.liste ~ '[[:alnum:]]', false) AS lu,
             ARRAY(SELECT e.id FROM unnest($2::text[], $3::text[]) AS e(id, motif)
                   WHERE coalesce(t.liste, '') || ' '
                         || coalesce(substring(t.r2 from 'effets? notoires?.*'), '') ~ e.motif) AS presents
@@ -273,8 +273,7 @@ export function cisDesAlternatives(categories) {
 /**
  * Excipients des alternatives et filtre « sans … ». Chaque candidat porte ses
  * excipients filtrables ; ceux qui contiennent un excipient écarté sont retirés
- * et comptés. Un candidat dont la 6.1 n'a pas été lue reste, marqué « non lu » :
- * on ne le dit ni avec ni sans.
+ * et comptés. Sous filtre, les compositions non lues sont isolées du résultat.
  *
  * Un filtre n'est proposé que s'il sépare les candidats (certains en
  * contiennent, d'autres non), ou s'il est déjà actif.
@@ -314,24 +313,31 @@ export function filtrerAlternatives(categories, profils, sans, duProduit = new S
     .sort((f1, f2) => Number(f2.dansProduit) - Number(f1.dansProduit));
 
   let masques = 0;
-  const garder = (items) => items.filter((item) => {
-    if (!ecarte(item)) return true;
-    masques += 1;
-    return false;
+  const aVerifier = [];
+  const garder = (items, action) => items.filter((item) => {
+    if (ecarte(item)) {
+      masques += 1;
+      return false;
+    }
+    if (sans.length && !profil(item).lu) {
+      aVerifier.push({ ...item, action });
+      return false;
+    }
+    return true;
   }).map(marquer);
 
   const filtrees = (categories ?? []).map((categorie) => {
     if (categorie.cle === 'BLOQUE') return categorie;
     if (categorie.molecules) {
       const molecules = categorie.molecules
-        .map((molecule) => ({ ...molecule, specialites: garder(molecule.specialites) }))
+        .map((molecule) => ({ ...molecule, specialites: garder(molecule.specialites, categorie.action) }))
         .filter((molecule) => molecule.specialites.length > 0);
       const total = molecules.reduce((somme, molecule) => somme + molecule.specialites.length, 0);
       return total > 0 ? { ...categorie, molecules, total } : null;
     }
-    const lignes = garder(categorie.lignes ?? []);
+    const lignes = garder(categorie.lignes ?? [], categorie.action);
     return lignes.length > 0 ? { ...categorie, lignes } : null;
   }).filter(Boolean);
 
-  return { categories: filtrees, filtres, sans, masques };
+  return { categories: filtrees, filtres, sans, masques, aVerifier };
 }

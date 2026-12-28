@@ -17,7 +17,7 @@ import {
 import { getInfosSecurite } from '../securite.js';
 import { getComptoir } from '../comptoir.js';
 import { getPharmacologie } from '../pharmacologie.js';
-import { rubriqueDuComptoir, motDuComptoir } from '../concepts-document.js';
+import { rubriqueDuComptoir, motDuComptoir, questionSecabilite } from '../concepts-document.js';
 import { corriger } from '../correction.js';
 
 /** Formes dites au comptoir, qui précisent le médicament plutôt que la question. */
@@ -49,7 +49,7 @@ import {
 import { signaletique } from '../signaletique.js';
 import { getEvaluation, resumerEvaluation } from '../has.js';
 import {
-  chercherDansDocuments, lireRubrique, extraitDeRubrique, rechercheAbsente, motsTrouves,
+  chercherDansDocuments, comparerSecabilite, lireRubrique, extraitDeRubrique, rechercheAbsente, motsTrouves,
   APERCU, COLONNES, PAR_PAGE, MINIMUM_CIBLE,
 } from '../recherche-texte.js';
 import { estImportation, referenceNationale } from '../imports.js';
@@ -300,8 +300,12 @@ export function pageRoutes(pool) {
       if (cis) return { url: `/product/${cis}${lienAlternatives(sans, false)}` };
     }
     if (reconnu?.reste) {
-      // La question entière, pas son reste : « couper le Lévothyrox ? » privé du
-      // nom laisse « couper le », deux mots sans point d'interrogation, qui ne
+      const local = sansIa(reconnu);
+      if (questionSecabilite(local.requete) && !local.rubrique) {
+        return documents({ ...local, requete: 'sécabilité' });
+      }
+      // La question entière, pas son reste : « prendre le Lévothyrox ? » privé du
+      // nom laisse « prendre le », deux mots sans point d'interrogation, qui ne
       // passeraient plus pour une question. La molécule reste celle de la base.
       const criteres = await interpreter(saisie);
       // La rubrique de l'IA, sinon celle des mots du comptoir : la page lit alors
@@ -310,7 +314,7 @@ export function pageRoutes(pool) {
         ? documents({
           requete: criteres.mots, rubrique: criteres.rubrique ?? rubriqueDuComptoir(saisie), molecule: reconnu.molecule, ia: '1',
         })
-        : documents(sansIa(reconnu));
+        : documents(local);
     }
     if (reconnu) return null;
     const criteres = await interpreter(saisie);
@@ -496,6 +500,16 @@ export function pageRoutes(pool) {
 
       let panne = null;
       const vide = { resultats: [], total: 0, borne: false, decalage: 0, suite: false };
+      if (etat.molecule && !rubrique && !etat.brut && questionSecabilite(query.raw)) {
+        const comparaison = await comparerSecabilite(pool, etat.molecule, page, etat.question).catch((err) => {
+          panne = messagePanne(err);
+          return null;
+        });
+        return res.render('documents', {
+          etat, sansRail: true, title: titre(etat), query: query.raw, rubrique, page, parPage: PAR_PAGE,
+          comparaison, documents: vide, panne, notice: null,
+        });
+      }
       const chercher = (phrases) => chercherDansDocuments(pool, query.raw, {
         rubrique, molecule: etat.molecule, phrases, limite: PAR_PAGE, decalage: (page - 1) * PAR_PAGE,
       });
@@ -679,7 +693,7 @@ export function pageRoutes(pool) {
       ] = await Promise.all([
         getAlternatives(pool, cis).catch((err) => {
           console.error('[substitution] alternatives indisponibles pour', cis, err.message);
-          return { categories: [], groupe: null };
+          return { categories: [], groupe: null, indisponible: true };
         }),
         getVariantes(pool, cis).catch((err) => {
           console.error('[variantes] indisponibles pour', cis, err.message);
@@ -724,7 +738,7 @@ export function pageRoutes(pool) {
           })
           : [],
         // Absence normale : la rubrique 3 ne dit rien de la sécabilité, ou pas de RCP découpé.
-        getSecabilite(pool, cis).catch((err) => {
+        getSecabilite(pool, cis, product.denomination_medicament).catch((err) => {
           console.error('[galénique] sécabilité indisponible pour', cis, err.message);
           return null;
         }),
@@ -795,26 +809,34 @@ export function pageRoutes(pool) {
           })
         : [];
       const genericGroup = alternatives.groupe;
-      const optionsAlternatives = compterOptions(alternatives.categories);
-
-      // Excipients des alternatives, calculés en base, et filtre « sans … » de
-      // l'URL. Une panne laisse les alternatives sans filtre plutôt que vides.
+      const sans = lireSans(req.query.sans ?? '');
+      const deglutitionDemandee = req.query.deglutition === '1';
       const profils = await excipientsDe(pool, cisDesAlternatives(alternatives.categories)).catch((err) => {
         console.error('[excipients] alternatives indisponibles pour', cis, err.message);
         return null;
       });
       const parExcipient = profils
-        ? filtrerAlternatives(alternatives.categories, profils, lireSans(req.query.sans ?? ''),
+        ? filtrerAlternatives(alternatives.categories, profils, sans,
           new Set((excipients?.presents ?? []).map((present) => present.id)), product.voies_administration)
         : null;
 
-      // Déglutition difficile : forme (BDPM) ou ce que le RCP permet. Panne : pas de filtre.
-      const categoriesFiltrees = parExcipient ? parExcipient.categories : alternatives.categories;
+      // Appliquer aussi le second filtre aux compositions à vérifier, sans les
+      // compter comme des résultats « sans ».
+      const categoriesFiltrees = [...(parExcipient?.categories ?? alternatives.categories)];
+      if (parExcipient?.aVerifier.length) {
+        categoriesFiltrees.push({ cle: 'A_VERIFIER', lignes: parExcipient.aVerifier });
+      }
       const mentions = await administrationDe(pool, cisDesAlternatives(categoriesFiltrees)).catch((err) => {
         console.error('[administration] alternatives indisponibles pour', cis, err.message);
         return null;
       });
-      const deglutition = mentions ? filtrerDeglutition(categoriesFiltrees, mentions, req.query.deglutition === '1') : null;
+      const deglutition = mentions ? filtrerDeglutition(categoriesFiltrees, mentions, deglutitionDemandee) : null;
+      const filtreIndisponible = Boolean(alternatives.indisponible || (sans.length && !profils)
+        || (deglutitionDemandee && !mentions));
+      const resultats = filtreIndisponible ? [] : (deglutition?.categories ?? categoriesFiltrees);
+      const aVerifier = resultats.find((cat) => cat.cle === 'A_VERIFIER')?.lignes ?? [];
+      const categories = resultats.filter((cat) => cat.cle !== 'A_VERIFIER');
+      const optionsAlternatives = compterOptions(categories);
 
       // Cases fixes sous le titre, condensées en seconde ligne de la barre au défilement.
       const bande = signaletique(product, delivrance, genericGroup, importation,
@@ -848,9 +870,9 @@ export function pageRoutes(pool) {
         motsTrouves: trouves,
         importation,
         reference,
-        alternatives: { ...alternatives, categories: deglutition ? deglutition.categories : categoriesFiltrees },
-        parExcipient,
-        deglutition,
+        alternatives: { ...alternatives, categories, aVerifier, filtreIndisponible, filtreDemande: sans.length > 0 || deglutitionDemandee },
+        parExcipient: filtreIndisponible ? null : parExcipient,
+        deglutition: filtreIndisponible ? null : deglutition,
         lienAlternatives,
         variantes,
         remboursement,

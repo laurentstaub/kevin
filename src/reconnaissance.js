@@ -6,7 +6,7 @@
  * (« doliprane 1000 ») ou n'en contient aucun.
  */
 
-import { deaccent } from './text.js';
+import { deaccent, normaliserMilliers } from './text.js';
 import { substituer } from './synonymes.js';
 import { MOTS_HORS_RCP } from './interactions.js';
 import { CONCEPTS_DOCUMENT } from './concepts-document.js';
@@ -16,7 +16,7 @@ const SUBSTANCES_MAX = 40;
 /** Un mot plus court est trop ambigu (« eau », « fer » → formes, sels). */
 const LONGUEUR_MIN = 4;
 
-const UNITES = new Set(['mg', 'g', 'ml', 'l', 'ui', 'mcg', 'kg', 'mmol', 'meq', 'gbq', 'mbq', 'cp', 'lp']);
+const UNITES = new Set(['mg', 'g', 'ml', 'l', 'ui', 'mcg', 'ug', 'microgramme', 'microgrammes', 'kg', 'mmol', 'meq', 'gbq', 'mbq', 'cp', 'lp']);
 const FORMES = new Set([
   'comprime', 'comprimes', 'gelule', 'gelules', 'capsule', 'capsules', 'sirop', 'solution',
   'suspension', 'injectable', 'buvable', 'pellicule', 'pellicules', 'suppositoire',
@@ -26,7 +26,7 @@ const FORMES = new Set([
 ]);
 
 /** Unités de dose : le nombre qui les précède est un dosage (« 1000 mg de paracétamol »). */
-const UNITES_DOSE = new Set(['mg', 'g', 'ug', 'mcg', 'ui']);
+const UNITES_DOSE = new Set(['mg', 'g', 'ug', 'mcg', 'microgramme', 'microgrammes', 'ui']);
 
 /**
  * Formes que porte la dénomination (« suppositoire », « poudre pour solution
@@ -41,13 +41,14 @@ const FORMES_NOM = new Set([
 
 /** « suppositoires » → « suppositoire » ; null si ce n'est pas une forme du nom. */
 const formeDuNom = (mot) => {
+  if (mot === 'cp') return 'comprime';
   if (FORMES_NOM.has(mot)) return mot;
   const singulier = mot.replace(/s$/, '');
   return FORMES_NOM.has(singulier) ? singulier : null;
 };
 
 /** « 300 », « 2,4 », « 1000mg » → le nombre, virgule décimale ; null sinon. */
-const NOMBRE = /^(\d+(?:[.,]\d+)?)(mg|g|µg|ug|mcg|ui|%)?$/i;
+const NOMBRE = /^(\d+(?:[.,]\d+)?)(mg|g|µg|μg|ug|mcg|microgrammes?|ui|%)?$/i;
 
 /** Mot comparable à la base : minuscules, sans accents ni ponctuation. */
 export const normaliser = (mot) => deaccent(String(mot ?? '')).toLowerCase().replace(/[^a-z0-9]+/g, '');
@@ -230,7 +231,7 @@ async function reperer(pool, saisie) {
  *   reste vide : un nom seul (dosage, forme), à chercher par nom
  */
 export async function reconnaitreMedicament(pool, saisie) {
-  const repere = await reperer(pool, saisie);
+  const repere = await reperer(pool, normaliserMilliers(saisie));
   if (!repere) return null;
   const { originaux, pris, molecule } = repere;
 

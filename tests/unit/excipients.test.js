@@ -107,11 +107,22 @@ describe('alternatives sans un excipient', () => {
       [['sorbitol', 2, 2, true], ['lactose', 2, 2, false]]);
   });
 
-  it('masque ce qui en contient, garde le non lu, compte', () => {
+  it('sépare aussi les inconnus par classe et exclut une présence déclarée sans liste', () => {
+    const incomplets = new Map(profils);
+    incomplets.set('3', { lu: false, presents: new Set(['lactose']) });
+    incomplets.delete('5');
+    const filtre = filtrerAlternatives(categories, incomplets, ['lactose']);
+    assert.equal(filtre.masques, 3);
+    assert.deepEqual(filtre.aVerifier.map((item) => item.id), ['5']);
+    assert.deepEqual(filtre.categories.map((cat) => cat.cle), ['SUBSTITUABLE', 'BLOQUE']);
+    assert.deepEqual(filtrerAlternatives(categories, incomplets, []).aVerifier, []);
+  });
+
+  it('masque ce qui en contient et isole les compositions inconnues', () => {
     const resultat = filtrerAlternatives(categories, profils, ['lactose']);
     assert.equal(resultat.masques, 2);
-    assert.deepEqual(resultat.categories[0].lignes.map((ligne) => ligne.id), ['2', '3']);
-    assert.equal(resultat.categories[0].lignes[1].excipients.lu, false);
+    assert.deepEqual(resultat.categories[0].lignes.map((ligne) => ligne.id), ['2']);
+    assert.deepEqual(resultat.aVerifier.map((item) => item.id), ['3']);
     assert.deepEqual(resultat.categories[1].molecules[0].specialites.map((sp) => sp.id), ['5']);
     assert.equal(resultat.categories[1].total, 1);
     assert.equal(resultat.categories[2].cle, 'BLOQUE');

@@ -77,9 +77,37 @@ function transformerLien(tagName, attribs) {
  */
 const ANCRE_SANS_LIEN = /<a\b(?![^>]*\shref=)[^>]*>([\s\S]*?)<\/a>/gi;
 
+/**
+ * Lien resté ouvert dans le document d'origine : il se repose sur chaque
+ * paragraphe qui suit, et tout le texte devient cliquable (EPLERENONE EG 50 mg :
+ * le lien de déclaration du 4.8 court jusqu'au 5.2). La BDPM le masque par un
+ * style que l'assainissement retire. Un lien externe posé sur plus de
+ * LIEN_FLEUVE caractères n'en est pas un : son adresse perd tous ses liens dans
+ * le document, sauf les courts dont le texte donne une adresse. Le texte reste.
+ *
+ * Le plus long titre légitime (une actualité de l'ANSM) fait 244 caractères.
+ */
+const LIEN_EXTERNE = /<a\b[^>]*\shref="(?!#)([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi;
+const LIEN_FLEUVE = 250;
+const ADRESSE = /(?:https?:\/\/|www\.)\S/i;
+const texteDe = (html) => html.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+
+function deballerLiensFleuves(html) {
+  const fautives = new Set();
+  for (const [, adresse, contenu] of html.matchAll(LIEN_EXTERNE)) {
+    if (texteDe(contenu).length > LIEN_FLEUVE) fautives.add(adresse);
+  }
+  if (fautives.size === 0) return html;
+  return html.replace(LIEN_EXTERNE, (lien, adresse, contenu) => {
+    if (!fautives.has(adresse)) return lien;
+    const texte = texteDe(contenu);
+    return texte.length <= LIEN_FLEUVE && ADRESSE.test(texte) ? lien : contenu;
+  });
+}
+
 export function sanitizeDocument(html) {
   if (!html) return '';
-  return sanitizeHtml(String(html), OPTIONS).replace(ANCRE_SANS_LIEN, '$1');
+  return deballerLiensFleuves(sanitizeHtml(String(html), OPTIONS).replace(ANCRE_SANS_LIEN, '$1'));
 }
 
 /**

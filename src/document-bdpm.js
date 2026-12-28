@@ -95,6 +95,13 @@ export const pageSansDocument = (html) => {
  */
 export const pageErreurStockee = (html) => texteNu(sansHabillage(html)).length < 1500 && pageSansDocument(html);
 
+/** Une absence n'est valable qu'un mois. Les anciennes entrées sans date sont à revoir. */
+export function absencesRecentes(vus, maintenant = Date.now()) {
+  const mois = 30 * 24 * 60 * 60 * 1000;
+  return Object.fromEntries(Object.entries(vus).filter(([, date]) =>
+    Number.isFinite(date) && date <= maintenant && maintenant - date < mois));
+}
+
 /**
  * Lien vers le PDF de l'EMA d'une spécialité centralisée (sans RCP HTML).
  * Le téléchargement revient à build-pdf-sections.

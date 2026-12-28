@@ -198,11 +198,13 @@ block content
       - const enCours = securite ? securite.infos.filter((info) => info.enCours).length : 0
       - const sansActifs = parExcipient ? parExcipient.sans : []
       - const deglutitionActif = Boolean(deglutition && deglutition.actif)
-      - const filtreActif = sansActifs.length > 0 || deglutitionActif
+      - const filtreActif = sansActifs.length > 0 || deglutitionActif || alternatives?.filtreDemande
+      - const panneFiltre = alternatives?.filtreIndisponible
+      - const aVerifier = alternatives?.aVerifier || []
       - const masquesTotal = (parExcipient ? parExcipient.masques : 0) + (deglutition ? deglutition.masques : 0)
       - const avecEvaluation = Boolean(evaluation && evaluation.length > 0)
       - const avecSecurite = Boolean(securite && securite.total > 0)
-      - const avecAlternatives = Boolean(alternatives && (alternatives.categories.length > 0 || filtreActif))
+      - const avecAlternatives = Boolean(alternatives && (alternatives.categories.length > 0 || filtreActif || panneFiltre))
       - const options = optionsAlternatives
       - const pluriel = (nombre, mot) => `${nombre} ${mot}${nombre > 1 ? 's' : ''}`
 
@@ -220,7 +222,7 @@ block content
       - else Object.assign(ligne[0], { compte: nbConditions > 0 ? String(nbConditions) : null, titre: nbConditions > 0 ? `${pluriel(nbConditions, 'condition')} de délivrance` : 'Aucune condition enregistrée' })
       - if (avecEvaluation) ligne.push({ id: 'evaluation', nom: 'Avis HAS', compte: String(evaluation.length), titre: `${evaluation.length} avis de la Commission de la transparence` })
       - if (avecSecurite) ligne.push({ id: 'securite', nom: 'Sécurité', compte: String(securite.total), titre: `${pluriel(securite.total, 'information')} de sécurité ANSM`, mentions: enCours > 0 ? [['En cours', "Information en cours d'affichage sur la base publique"]] : null })
-      - const fin = avecAlternatives ? [{ id: 'alternatives', nom: 'Alternatives', compte: String(options), titre: pluriel(options, 'option') + (masquesTotal > 0 ? ` · ${pluriel(masquesTotal, 'masquée')} par le filtre` : '') }] : []
+      - const fin = avecAlternatives ? [{ id: 'alternatives', nom: 'Alternatives', compte: panneFiltre ? null : String(options), titre: panneFiltre ? 'Données indisponibles' : pluriel(options, 'option') + (masquesTotal > 0 ? ` · ${pluriel(masquesTotal, 'masquée')} par le filtre` : '') }] : []
       mixin ongletBloc(entree)
         button.onglet.onglet-bloc(
           type="button"
@@ -476,10 +478,20 @@ block content
         details.bloc.en-ligne#alternatives(open=filtreActif)
           summary.bloc-tete
             h2.section-titre Alternatives
-            span.bloc-compte
-              | #{options} option#{options > 1 ? 's' : ''}
-              if masquesTotal > 0
-                |  · #{masquesTotal} masquée#{masquesTotal > 1 ? 's' : ''}
+            if !panneFiltre
+              span.bloc-compte
+                | #{options} option#{options > 1 ? 's' : ''}
+                if masquesTotal > 0
+                  |  · #{masquesTotal} masquée#{masquesTotal > 1 ? 's' : ''}
+          if panneFiltre
+            p.vide
+              if filtreActif
+                | Filtre indisponible. Les alternatives non filtrées sont masquées.
+                |
+                |
+                a(href=lienAlternatives([], false)) Retirer les filtres
+              else
+                | Alternatives momentanément indisponibles.
           if genericGroup
             p.section-meta
               | Groupe générique · #{genericGroup} —
@@ -518,15 +530,16 @@ block content
             if parExcipient.masques > 0
               p.section-meta
                 - const plusieurs = parExcipient.masques > 1
-                | #{parExcipient.masques} spécialité#{plusieurs ? 's' : ''} masquée#{plusieurs ? 's' : ''} : #{plusieurs ? 'leur' : 'son'} RCP en indique. Une spécialité dont la liste des excipients n'a pas été lue reste affichée, marquée « non lu ».
+                | #{parExcipient.masques} spécialité#{plusieurs ? 's' : ''} masquée#{plusieurs ? 's' : ''} car le RCP mentionne un excipient exclu.
+            if sansActifs.length && options
+              p.section-meta Excipient#{sansActifs.length > 1 ? 's' : ''} non retrouvé#{sansActifs.length > 1 ? 's' : ''} dans les compositions lues (RCP 6.1).
           if deglutition && deglutition.masques > 0
             p.section-meta
               - const plusieursD = deglutition.masques > 1
               | #{deglutition.masques} spécialité#{plusieursD ? 's' : ''} masquée#{plusieursD ? 's' : ''} : ni forme buvable ou fondante, ni RCP qui permette de l'écraser, de l'ouvrir, de la disperser ou de l'administrer par sonde.
           //- Les écartés ne sont pas des alternatives : seuls, ils ne comptent pas.
-          if filtreActif && alternatives.categories.every((cat) => cat.cle === 'BLOQUE')
-            - const sansTexte = parExcipient ? parExcipient.filtres.filter((filtre) => filtre.actif).map((filtre) => filtre.court).join(' ni ') : ''
-            p.vide Aucune alternative#{sansTexte ? ` sans ${sansTexte}` : ''}#{deglutitionActif ? `${sansTexte ? ' et' : ''} pour une déglutition difficile` : ''}.
+          if filtreActif && !panneFiltre && !options
+            p.vide Aucune alternative documentée ne répond aux filtres.
           each cat in alternatives.categories
             if cat.cle === 'BLOQUE'
               //- Écartés repliés : ils servent à répondre « pourquoi pas celui-là ».
@@ -586,6 +599,18 @@ block content
                               span.role(class=item.role === 'Princeps' ? 'role-princeps' : '')= item.role
                           else
                             td.subst-motif= item.motif
+
+          if aVerifier.length
+            details.subst-ecartes
+              summary.formes-plus #{pluriel(aVerifier.length, 'composition')} à vérifier · rubrique 6.1 non lue
+              table.t-substitution
+                caption.sr-only Compositions à vérifier
+                tbody
+                  each item in aVerifier
+                    tr
+                      td
+                        a(href=`/product/${item.id}`)= specialite(item.denomination)
+                      td.subst-motif= item.action
 
 block scripts
   script(src=`/js/search.js?v=${v}` defer)

@@ -15,6 +15,20 @@ export const CONCEPTS_DOCUMENT = concepts.map(({ mots, formes }) => ({ mots, for
 
 const plier = (texte) => ` ${deaccent(String(texte ?? '')).toLowerCase().replace(/[’']/g, "'").replace(/[^a-z0-9']+/g, ' ').trim()} `;
 
+const secabilite = concepts.find(({ mots }) => mots.includes('sécabilité'));
+const motsLiaison = new Set(['du', 'de', 'des', 'en', 'le', 'les', 'la', 'un', 'une', 'ce', 'ces',
+  'peut', 'on', 'il', 'est', 'se', 'a', 't', 'pour', 'deux', '2']);
+
+/** Une question de sécabilité seule. Ne pas perdre un autre critère de recherche. */
+export function questionSecabilite(texte) {
+  const saisie = plier(texte);
+  return secabilite.mots.some((mot) => {
+    const terme = plier(mot);
+    if (!saisie.includes(terme)) return false;
+    return saisie.replace(terme, ' ').split(' ').filter(Boolean).every((partie) => motsLiaison.has(partie));
+  });
+}
+
 /**
  * La rubrique du RCP où se lit une question du comptoir (« méthotrexate
  * allaitement » → 4.6, « surdosage Previscan » → 4.9), d'après les mots de ses

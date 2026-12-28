@@ -6,7 +6,7 @@
  * valeur (état condensé). `portee` 'bloque' marque ce qui empêche la
  * délivrance en officine.
  */
-import { SECABILITE, secabiliteDeForme } from './galenique.js';
+import { SECABILITE, secabiliteDeForme, secabiliteDeNom } from './galenique.js';
 
 const GENERIQUE = { 0: 'Princeps', 1: 'Générique', 2: 'Assimilé', 4: 'Assimilé' };
 
@@ -253,14 +253,17 @@ export function signaletique(product, delivrance, groupe, importation, evaluatio
 
   // Forme abrégée ; le dosage est dans le titre, le libellé complet en infobulle.
   // Sécabilité lue au RCP : un mot dans la bande, la phrase citée en infobulle.
-  // RCP muet ou absent : la forme BDPM, que l'abréviation dépouille de « sécable ».
+  // RCP muet ou absent : la forme BDPM, que l'abréviation dépouille de « sécable »,
+  // puis le nom, seul à le dire pour quelques spécialités.
   const forme = product.forme_pharmaceutique ?? '';
-  const lue = secabilite ?? secabiliteDeForme(forme);
+  const lue = secabilite ?? secabiliteDeForme(forme) ?? secabiliteDeNom(product.denomination_medicament);
   const secable = lue ? SECABILITE[lue.valeur] : null;
+  const citations = [lue, lue?.autre].filter((source) => source?.rubrique)
+    .map(({ rubrique, phrase }) => `RCP ${rubrique} : « ${phrase} »`);
   cases.push({
     cle: 'forme', picto: pictoForme(forme), libelle: 'Forme',
     valeur: [abregerForme(forme), secable].filter(Boolean).join(' · '),
-    detail: [forme, lue?.rubrique && `RCP ${lue.rubrique} : « ${lue.phrase} »`].filter(Boolean).join(' — ') || null,
+    detail: [forme, ...citations].filter(Boolean).join(' — ') || null,
     lien: lue?.ancre ? `#${lue.ancre}` : null,
   });
 
