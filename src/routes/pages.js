@@ -191,11 +191,10 @@ export function pageRoutes(pool) {
       // Chapeau signé facultatif : fiches/classes/<code>.md.
       const chapeau = lireFiche(code.toLowerCase(), DOSSIER_CLASSES);
 
-      // Groupe biologique substituable, lu sur les spécialités de la molécule.
-      const groupe = specialitesListe.map((sp) => groupeBiologique(sp.denomination)).find(Boolean);
-      const substitution = groupe?.substituable ? { ...substitutionBiosimilaires(), substance: groupe.substance } : null;
-
       const commercialisees = specialitesListe.filter((sp) => sp.commercialise);
+      const references = [...new Set(commercialisees.map(sp => groupeBiologique(sp.denomination))
+        .filter(groupe => groupe?.inscritArrete).map(groupe => groupe.reference))];
+      const substitution = references.length ? { ...substitutionBiosimilaires(), references } : null;
       res.render('classe', {
         ...metaClasse({ code, libelle: phrase(classe.label), molecule: feuille, specialites: commercialisees.length }),
         canonique: `${origine(req)}/classe/${code}`,

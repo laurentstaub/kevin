@@ -1,7 +1,7 @@
 /**
  * Biosimilaires : liste ANSM des groupes biologiques similaires (CSP, art.
- * R. 5121-9-1), absente de la BDPM et du Répertoire des génériques. Relevée à
- * la main dans data/biosimilaires.json (noms commerciaux, sans dosage), datée.
+ * R. 5121-9-1), absente de la BDPM et du Répertoire des génériques. Le fichier
+ * data/biosimilaires.json sépare les noms ANSM de l’annexe de substitution.
  * Une spécialité est reconnue au début de sa dénomination, suivi d'une espace,
  * d'une virgule ou de rien (LANTUS ne doit pas reconnaître LANTUSX).
  */
@@ -33,38 +33,40 @@ export function chargerBiosimilaires(chemin = path.join(ROOT, 'data', 'biosimila
 
 const lire = () => liste ?? chargerBiosimilaires();
 
-const commencePar = (denomination, nom) => {
-  const normalisee = normal(denomination);
+const commencePar = (normalisee, nom) => {
   return normalisee === nom || normalisee.startsWith(`${nom} `) || normalisee.startsWith(`${nom},`);
 };
 
+// Présentations explicitement exclues par la liste ANSM du 22 décembre 2026.
+function sansBiosimilaire(nom) {
+  return /^EYLEA\s+114[.,]3\s*MG\s*\/\s*ML\b/.test(nom)
+    || /^TYSABRI\s+150\s*MG\b/.test(nom)
+    || /^MABTHERA\s+1\s*[46]00\s*MG\b/.test(nom)
+    || /^HERCEPTIN\s+600\s*MG\b/.test(nom);
+}
+
 /** @returns {'reference'|'biosimilaire'|null} */
 export function statutBiologique(denomination) {
-  const listes = lire();
-  if (listes.biosimilaires.some((biosimilaire) => commencePar(denomination, biosimilaire))) return 'biosimilaire';
-  if (listes.references.some((reference) => commencePar(denomination, reference))) return 'reference';
-  return null;
+  return groupeBiologique(denomination)?.role ?? null;
 }
 
 /** Les noms des biosimilaires, normalisés, pour la requête du portrait. */
 export const nomsBiosimilaires = () => lire().biosimilaires;
 export const sourceBiosimilaires = () => lire().source;
 
-/**
- * Le groupe biologique d'une spécialité, et s'il est substituable au comptoir
- * (arrêté du 20 février 2025 modifié le 10 avril 2026). Les conditions propres
- * à certaines molécules ne sont pas recopiées : la page renvoie à l'arrêté.
- *
- * @returns {null | { substance, substituable, role: 'reference'|'biosimilaire' }}
- */
+// Une mention dans l’annexe n’est pas une décision de dispensation.
+// Les deux groupes du dénosumab ont la même DCI mais des références distinctes.
 export function groupeBiologique(denomination) {
-  for (const groupe of lire().groupes) {
-    if (groupe.biosimilaires.some((biosimilaire) => commencePar(denomination, biosimilaire))) {
-      return { substance: groupe.substance, substituable: Boolean(groupe.substituable), role: 'biosimilaire' };
-    }
-    if (groupe.references.some((reference) => commencePar(denomination, reference))) {
-      return { substance: groupe.substance, substituable: Boolean(groupe.substituable), role: 'reference' };
-    }
+  const nom = normal(denomination);
+  if (sansBiosimilaire(nom)) return null;
+  const listes = lire();
+  for (const groupe of listes.groupes) {
+    const [reference] = groupe.references;
+    const bio = groupe.biosimilaires.find(marque => commencePar(nom, marque));
+    if (!bio && !commencePar(nom, reference)) continue;
+    const annexe = listes.substitution?.groupes.find(ligne => ligne.reference === reference);
+    const inscritArrete = Boolean(annexe && (!bio || annexe.biosimilaires.includes(bio)));
+    return { substance: groupe.substance, reference, inscritArrete, role: bio ? 'biosimilaire' : 'reference' };
   }
   return null;
 }

@@ -908,10 +908,12 @@ describe('page de classe', () => {
   });
 
   it('dit la substitution des biosimilaires quand le groupe l’autorise', () => {
-    const html = page({ substitution: { arrete_le: '2026-04-10', url_arrete: 'https://a', url_conditions: 'https://b' } });
-    assert.match(html, /Substituable en officine/);
-    assert.match(html, /arrêté du 10 avril 2026/);
-    assert.doesNotMatch(page({}), /Substituable en officine/);
+    const html = page({ substitution: { references: ['PROLIA','XGEVA'], arrete_le: '2026-10-22', url_arrete: 'https://a', url_conditions: 'https://b' } });
+    assert.match(html, /Substitution en officine sous conditions/);
+    assert.match(html, /arrêté du 22 octobre 2026/);
+    assert.match(html, /Prolia .*60 mg.*Xgeva .*120 mg/);
+    assert.match(page({ substitution: { references: ['EYLEA'], arrete_le: '2026-10-22' } }), /Eylea 114,3 mg/);
+    assert.doesNotMatch(page({}), /Substitution en officine sous conditions/);
     // Lien écarté par lienWeb : l'arrêté reste nommé, sans lien.
     const sansLien = page({ substitution: { arrete_le: '2026-04-10', url_arrete: null, url_conditions: null } });
     assert.match(sansLien, /arrêté du 10 avril 2026/);

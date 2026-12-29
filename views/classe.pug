@@ -142,15 +142,16 @@ block content
     if substitution
       aside.substitution
         p
-          strong Substituable en officine.
-          |  Le pharmacien peut substituer au sein du groupe biologique similaire,
-          |  sauf mention « non substituable » justifiée par le prescripteur ; il en
-          |  informe le prescripteur et le patient, et assure la continuité de la
-          |  dispensation.
+          strong Substitution en officine sous conditions.
+          |  Vérifier la spécialité dans l’arrêté et rester dans le même groupe de référence.
+          - const references = substitution.references || []
+          if references.includes('PROLIA') || references.includes('XGEVA')
+            |  Deux groupes distincts, Prolia (60 mg) et Xgeva (120 mg).
+          if references.includes('EYLEA')
+            |  Eylea 114,3 mg/mL n’a pas de biosimilaire associé.
+          |  Respecter toute opposition justifiée du prescripteur, informer le prescripteur et le patient et assurer la continuité de la dispensation.
         p.substitution-source
-          | Conditions propres à la molécule :
-          |
-          - const arrete = `arrêté du ${new Date(substitution.arrete_le).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}`
+          - const arrete = `arrêté du ${new Date(substitution.arrete_le).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}`
           if substitution.url_arrete
             a(href=substitution.url_arrete target="_blank" rel="noopener noreferrer")= arrete
           else
