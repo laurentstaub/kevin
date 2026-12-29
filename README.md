@@ -323,6 +323,13 @@ Les produits trouvés par substance qui portent aussi le terme dans leur nom son
 dénomination. Cette exclusion est faite **avant** la borne, sinon elle ne
 protège de rien.
 
+## Maintenance commune avec Dispomed
+
+Depuis le poste de maintenance, `npm run maintenance` simule le passage sur la
+base locale et Heroku. L’option `-- --appliquer` active les écritures. La commande
+contrôle que les deux applications visent la même base. Le [guide de maintenance](docs/deploiement-heroku.md#maintenance-commune)
+précise les prérequis, les reprises et la portée de la synchronisation.
+
 ## Contrôler les données après un chargement
 
 Après l’import du catalogue Dispomed, `npm run actualiser-bdpm` simule la

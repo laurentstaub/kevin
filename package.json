@@ -29,6 +29,8 @@
     "audit-documents": "psql -v ON_ERROR_STOP=1 -d \"${DATABASE_URL:-${PGDATABASE:-incidents_json}}\" -f sql/audit_documents.sql",
     "check-donnees": "node scripts/check-donnees.js",
     "actualiser-ansm": "node scripts/actualiser-ansm.js",
+    "maintenance": "node scripts/maintenance.js",
+    "actualiser-atc": "node scripts/actualiser-atc.js",
     "actualiser-bdpm": "node scripts/actualiser-bdpm.js",
     "comparer-ia": "node scripts/comparer-ia.js",
     "collect-documents": "node scripts/collect-documents.js",

@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  extraireDocument, lienPdf, pageSansDocument, rubriquesVues, equilibrer, ouvertureDuTitre, pageErreurStockee,
+  extraireDocument, ficheSansLien, lienPdf, pageSansDocument, rubriquesVues, equilibrer, ouvertureDuTitre, pageErreurStockee,
 } from '../../src/document-bdpm.js';
 
 /** Une page de la BDPM : de l'habillage, le document, du pied de page. */
@@ -212,4 +212,13 @@ describe('pages d’erreur stockées', () => {
     const long = `<p>1. QU’EST-CE QUE X</p><p>${'Texte de notice. '.repeat(150)} Le médicament demandé n'existe pas dans la base.</p>`;
     assert.equal(pageErreurStockee(long), false);
   });
+});
+
+it('reconnaît la fiche seule et le lien européen vide sans confondre une page inconnue', () => {
+  const seule = '<div aria-labelledby="tabs-extrait-medicament">Imprimer fiche info du médicament</div>';
+  assert.ok(ficheSansLien(seule));
+  assert.ok(ficheSansLien('<a href="" target="_blank">Vers le RCP et la notice</a>'));
+  assert.equal(ficheSansLien(seule + 'Résumé des caractéristiques du produit'), false);
+  assert.equal(ficheSansLien('<a href="source" target="_blank">Vers le RCP et la notice</a>'), false);
+  assert.equal(ficheSansLien('Service indisponible'), false);
 });

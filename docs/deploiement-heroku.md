@@ -233,6 +233,38 @@ avec `DATABASE_URL` et `PG_SSL=true`, simuler puis appliquer le même fichier.
 Vérifier également la copie locale avant le prochain envoi mensuel de Dispomed,
 qui remplace la table et exclut les sauvegardes `__prev`.
 
+## Maintenance commune
+
+Sur le Mac qui héberge PostgreSQL `incidents_json` sur localhost:5432, avec
+Heroku CLI authentifié pour les deux applications, Node, pdftotext et les
+dépendances des deux projets installées, exécuter `npm run maintenance`.
+Cette simulation télécharge les fichiers publics dans `.cache/` et ne modifie
+aucune table permanente. Pour lancer les traitements en écriture, utiliser
+`npm run maintenance -- --appliquer`. Ne pas chevaucher le transfert mensuel.
+
+- La commande vérifie les URL de medipile et dispomed et prend un verrou
+  consultatif sur la base commune pour éviter deux maintenances simultanées.
+- Un seul fichier ANSM est validé sur les deux bases avant les deux imports.
+  La sauvegarde précédente reste propre à chaque base.
+- Sur Heroku, la collecte cherche les RCP absents. Seuls les documents en
+  attente sont indexés. Un PDF en 404 est signalé puis retenté. Les paires
+  RCP et notice complètes sont copiées vers le poste local par lots de dix
+  si le CIS et le nom concordent et si les documents locaux sont absents.
+  Les versions déjà présentes ne sont pas renouvelées par cette commande.
+- `npm run actualiser-atc` simule le classement sur la base configurée.
+  Avec `-- --appliquer`, chaque base est complétée par transaction.
+  Le lecteur de `../00_dispomed/incident_scraper` (chemin configurable
+  par `INCIDENT_SCRAPER`) lit les deux dernières années de
+  [Medic’AM](https://www.assurance-maladie.ameli.fr/etudes-et-donnees/medicaments-classe-atc-medicam).
+  À défaut, un code complet et unique déclaré en tête du RCP 5.1 est
+  enregistré avec la source `rcp_5.1`. Une classe non libellée garde son
+  code. Aucun code existant n’est remplacé. Un code confirmé à l’identique
+  par Medic’AM prend la source `medicam`. Les divergences détectées parmi
+  les candidats sont consignées dans `.cache/medicam/bilan-*.json`.
+- Chaque base est contrôlée à la fin. Les étapes sont indépendantes.
+  En cas d’interruption, relire les erreurs et relancer la simulation.
+  Les alertes biosimilaires restent à vérifier séparément.
+
 ## Mises à jour mensuelles
 
 1. Après chargement local du catalogue BDPM par incident_scraper, lancer
@@ -240,8 +272,10 @@ qui remplace la table et exclut les sauvegardes `__prev`.
    et contrôler la base existante. Avec `npm run actualiser-bdpm -- --appliquer`,
    les données sont écrites, les HTML et PDF découpés puis les contrôles exécutés.
    Chaque étape est indépendante. Un code de sortie non nul demande de lire le
-   bilan, il n’annule pas les étapes réussies. Un retard ATC relève du chargement
-   des correspondances par Dispomed.
+   bilan, il n’annule pas les étapes réussies. Après reconstruction de ref par Dispomed,
+   relancer `npm run actualiser-atc -- --appliquer` sur la base locale.
+   Le contrôle préalable du script mensuel de Dispomed bloque un recul de
+   date ANSM ou la perte de codes ATC pour les CIS encore au catalogue.
 2. `./deploy_prod.sh --mensuel` de Dispomed transfère les tables communes de
    `dbpm`, `ref` et `substitution`, dont `dbpm.cis_infos_importantes`.
 3. Les tables de Kevin, en remplaçant les anciennes : les deux `pg_dump` de l'étape 4, puis `pg_restore --clean --if-exists`, avec la liste sans clés étrangères pour `dbpm`. Kevin lit des tables à jour une fois la commande finie. Pendant `docs`, la recherche dans les documents est indisponible quelques dizaines de minutes ; le reste fonctionne.

@@ -33,6 +33,7 @@ const valeur = (option, defaut) => {
 };
 
 const TOUT = flag('all');
+const MANQUANTS = flag('manquants');
 const RENOUVELER = flag('renouveler');
 const SEC = flag('dry-run');
 const LIMITE = Number.parseInt(valeur('limit', ''), 10) || null;
@@ -272,6 +273,10 @@ for (const cible of cibles) {
     abandonsSuite = 0;
   } catch (err) {
     soucis.push({ cis: cible.code_cis, motif: `téléchargement : ${err.message}` });
+    if (MANQUANTS && err.message === 'PDF HTTP 404') {
+      console.warn('PDF non disponible, nouvelle tentative au prochain passage', cible.code_cis);
+      continue;
+    }
     bilan.echec += 1;
     abandonsSuite += 1;
     // L'EMA refuse tout : arrêt propre, le travail fait est déjà en base.
@@ -336,7 +341,12 @@ for (const cible of cibles) {
         bilan.html += 1;
         continue;
       }
-      await client.query(
+      if (MANQUANTS) {
+        const present = await client.query(`SELECT 1 FROM docs.document_parse WHERE code_cis=$1 AND document_type=$2
+          UNION ALL SELECT 1 FROM docs.rcp_sections WHERE code_cis=$1 AND document_type=$2 LIMIT 1`,
+        [cible.code_cis, resultat.type]);
+        if (present.rowCount) continue;
+      } else await client.query(
         'DELETE FROM docs.rcp_sections WHERE code_cis = $1 AND document_type = $2',
         [cible.code_cis, resultat.type],
       );

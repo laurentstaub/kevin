@@ -14,7 +14,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { ROOT, config } from '../src/config.js';
 import { createPool } from '../src/db.js';
-import { absencesRecentes, extraireDocument, lienPdf, pageSansDocument } from '../src/document-bdpm.js';
+import { absencesRecentes, extraireDocument, ficheSansLien, lienPdf, pageSansDocument } from '../src/document-bdpm.js';
 
 const args = process.argv.slice(2);
 const flag = (option) => args.includes(`--${option}`);
@@ -90,9 +90,16 @@ for (const [i, cible] of cibles.entries()) {
   let absent = false;
 
   /** Récupère une page et signale une redirection plutôt que de l'avaler. */
-  const demander = async (typedoc) => {
+  const demander = async (typedoc, reprise = false) => {
     const url = fiche(cis, typedoc);
-    const reponse = await fetch(url, { headers: UA, redirect: 'follow', signal: AbortSignal.timeout(30000) });
+    let reponse;
+    try {
+      reponse = await fetch(url, { headers: UA, redirect: 'follow', signal: AbortSignal.timeout(30000) });
+    } catch (err) {
+      if (reprise || err.name !== 'TimeoutError') throw err;
+      await dormir(2000);
+      return demander(typedoc, true);
+    }
     await dormir(PAUSE);
 
     // Une redirection signale que la source a bougé : la compter, pas la suivre en silence.
@@ -126,7 +133,10 @@ for (const [i, cible] of cibles.entries()) {
       }
 
       // Rien d'extrait : peut-être une centralisée ; le lien PDF est laissé à build-pdf-sections.
-      if (trouves.length === 0) pdf = lienPdf(page);
+      if (trouves.length === 0) {
+        pdf = lienPdf(page);
+        if (!pdf && ficheSansLien(page)) absent = true;
+      }
 
       if (MONTRER && trouves.length === 0) {
         console.log(`\n--- ${cis} : rien d'extrait, ${page.length} signes de page ---`);

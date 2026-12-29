@@ -32,6 +32,7 @@ const valeur = (nom, defaut) => {
 };
 
 const TOUT = flag('all');
+const MANQUANTS = flag('manquants');
 const SEC = flag('dry-run');
 const TYPE = valeur('type', null);
 // Rejeu ciblé : le nettoyage a changé pour quelques documents, pas le découpeur.
@@ -100,13 +101,19 @@ while (restant > 0) {
 
   for (const doc of rows) {
     const cle = `${doc.code_cis}|${doc.document_type}`;
+    if (MANQUANTS) {
+      const present = await pool.query(`SELECT 1 FROM docs.document_parse WHERE code_cis=$1 AND document_type=$2
+        UNION ALL SELECT 1 FROM docs.rcp_sections WHERE code_cis=$1 AND document_type=$2 LIMIT 1`,
+      [doc.code_cis, doc.document_type]);
+      if (present.rowCount) continue;
+    }
     const hash = empreinte(doc.html_content);
 
     // Page d'erreur stockée comme document : rien à découper, et son ancien
     // découpage (« échec ») s'efface.
     if (pageErreurStockee(doc.html_content)) {
       bilan.erreurs += 1;
-      if (!SEC) {
+      if (!SEC && !MANQUANTS) {
         await pool.query('DELETE FROM docs.rcp_sections WHERE code_cis = $1 AND document_type = $2', [doc.code_cis, doc.document_type]);
         await pool.query('DELETE FROM docs.document_parse WHERE code_cis = $1 AND document_type = $2', [doc.code_cis, doc.document_type]);
       }
@@ -135,7 +142,7 @@ while (restant > 0) {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      await client.query(
+      if (!MANQUANTS) await client.query(
         'DELETE FROM docs.rcp_sections WHERE code_cis = $1 AND document_type = $2',
         [doc.code_cis, doc.document_type],
       );

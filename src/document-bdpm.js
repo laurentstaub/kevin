@@ -162,3 +162,11 @@ export function extraireDocument(page, type = 'rcp') {
 
   return { html, rubriques, signes };
 }
+
+// À tester seulement après avoir cherché le HTML et le PDF sur la fiche BDPM.
+export function ficheSansLien(html) {
+  return /href=""\s+target="_blank">Vers le RCP et la notice/i.test(html)
+    || (html.includes('aria-labelledby="tabs-extrait-medicament"')
+      && html.includes('Imprimer fiche info du médicament')
+      && !/résumé des caractéristiques du produit|\bRCP\b|\bnotice du médicament/i.test(html));
+}
