@@ -8,6 +8,10 @@ import { createPool } from '../src/db.js';
 import { safeDocumentUrl } from '../src/sanitize.js';
 import { pdfEnDocuments } from '../src/pdf.js';
 import { splitDocument, PARSER_VERSION } from '../src/split.js';
+import { verifierRcpPdf } from '../src/controle-pdf.js';
+
+// Révision PDF indépendante pour ne pas rejouer le HTML.
+const VERSION_PDF = PARSER_VERSION * 100 + 1;
 
 /**
  * Découpe en rubriques les RCP qui n'existent qu'en PDF EMA (procédure centralisée).
@@ -20,6 +24,7 @@ import { splitDocument, PARSER_VERSION } from '../src/split.js';
  *   npm run build-pdf-sections -- --all       # rejouer tout
  *   npm run build-pdf-sections -- --cis 62474215,66747729 --all   # rejouer ceux-là
  *   npm run build-pdf-sections -- --renouveler --cis 62474215   # relire la fiche et le PDF
+ *   npm run build-pdf-sections -- --reparer-rcp --cis 69536790  # même PDF, sans toucher à la notice
  * Cache (.cache/pdf) des liens et des PDF : une reprise ne redemande rien.
  */
 
@@ -36,12 +41,16 @@ const TOUT = flag('all');
 const MANQUANTS = flag('manquants');
 const RENOUVELER = flag('renouveler');
 const SEC = flag('dry-run');
+const REPARER = flag('reparer-rcp');
 const LIMITE = Number.parseInt(valeur('limit', ''), 10) || null;
 const CIS = valeur('cis', '')
   .split(',')
   .map((cis) => cis.trim())
   .filter(Boolean);
 const PAUSE = Number.parseInt(valeur('pause', '400'), 10); // ms entre deux fiches BDPM
+if (REPARER && (!CIS.length || MANQUANTS || RENOUVELER || TOUT || LIMITE || CIS.some(cis => !/^\d{8}$/.test(cis)))) {
+  throw new Error('Réparation ciblée : préciser uniquement --cis et éventuellement --dry-run');
+}
 // L'EMA limite plus durement le débit que la BDPM.
 let pausePdf = Number.parseInt(valeur('pause-pdf', '1000'), 10);
 const PAUSE_PDF_MAX = 8000;
@@ -70,7 +79,7 @@ try {
 await mkdir(CACHE, { recursive: true });
 
 const pool = createPool({ statement_timeout: 0 });
-if (!SEC) await pool.query(await readFile(path.join(ROOT, 'sql', 'sections.sql'), 'utf8'));
+if (!SEC && !REPARER) await pool.query(await readFile(path.join(ROOT, 'sql', 'sections.sql'), 'utf8'));
 
 // ------------------------------------------------------------- documents
 
@@ -78,7 +87,7 @@ const connu = new Map();
 if (!TOUT) {
   const { rows } = await pool.query(
     `SELECT code_cis, source_hash, parser_version
-     FROM docs.document_parse WHERE source = 'bdpm_pdf'`,
+     FROM docs.document_parse WHERE source = 'bdpm_pdf' AND document_type = 'rcp'`,
   );
   for (const row of rows) connu.set(row.code_cis, `${row.source_hash}|${row.parser_version}`);
 }
@@ -99,7 +108,8 @@ const { rows: cibles } = await pool.query(
 );
 
 console.log(`${cibles.length.toLocaleString('fr-FR')} spécialité(s) sans HTML`);
-console.log(`découpeur v${PARSER_VERSION}${SEC ? ' — à blanc' : ''}\n`);
+console.log(`découpeur PDF v${VERSION_PDF}${SEC ? ' — à blanc' : ''}\n`);
+if (REPARER && cibles.length !== new Set(CIS).size) throw new Error('CIS absent ou sans PDF');
 
 const bilan = {
   sautes: 0, traites: 0, ok: 0, partiel: 0, echec: 0, retires: 0,
@@ -234,7 +244,8 @@ async function recupererPdf(url) {
 
 async function extraireTexte(fichier) {
   const sortie = `${fichier}.txt`;
-  await execFileP('pdftotext', ['-layout', '-enc', 'UTF-8', fichier, sortie]);
+  // Les filigranes diagonaux coupent les titres et les phrases en fragments.
+  await execFileP('pdftotext', ['-layout', '-nodiag', '-enc', 'UTF-8', fichier, sortie]);
   const texte = await readFile(sortie, 'utf8');
   await unlink(sortie).catch(() => {});
   return texte;
@@ -254,7 +265,8 @@ for (const cible of cibles) {
 
   let url;
   try {
-    url = await resoudreLien(cible.code_cis);
+    url = REPARER ? liens[cible.code_cis] : await resoudreLien(cible.code_cis);
+    if (REPARER && !url) throw new Error('Lien absent du cache');
   } catch (err) {
     soucis.push({ cis: cible.code_cis, motif: err.message });
     bilan.echec += 1;
@@ -269,7 +281,11 @@ for (const cible of cibles) {
 
   let pdf;
   try {
-    pdf = await recupererPdf(url);
+    if (REPARER) {
+      const fichier = nomLocal(url);
+      pdf = { fichier, buffer: await readFile(fichier) };
+      if (!connu.get(cible.code_cis)?.startsWith(empreinte(pdf.buffer) + '|')) throw new Error('PDF différent de la source en base');
+    } else pdf = await recupererPdf(url);
     abandonsSuite = 0;
   } catch (err) {
     soucis.push({ cis: cible.code_cis, motif: `téléchargement : ${err.message}` });
@@ -288,7 +304,7 @@ for (const cible of cibles) {
   }
 
   const hash = empreinte(pdf.buffer);
-  if (connu.get(cible.code_cis) === `${hash}|${PARSER_VERSION}`) {
+  if (connu.get(cible.code_cis) === `${hash}|${VERSION_PDF}`) {
     bilan.sautes += 1;
     continue;
   }
@@ -306,7 +322,8 @@ for (const cible of cibles) {
       });
       // Pas de complétion du balisage mixte : pdftotext mêle les colonnes, un
       // paragraphe porte souvent le numéro voisin (« 5 6. Comment conserver… »).
-      resultats = documents.map((doc) => ({ type: doc.type, ...splitDocument(doc.html, doc.type, { completer: false }) }));
+      resultats = documents.filter(doc => !REPARER || doc.type === 'rcp')
+        .map((doc) => ({ type: doc.type, ...splitDocument(doc.html, doc.type, { completer: false }) }));
     } catch (err) {
       soucis.push({ cis: cible.code_cis, motif: `extraction : ${err.message}` });
       bilan.echec += 1;
@@ -318,6 +335,12 @@ for (const cible of cibles) {
   bilan.traites += 1;
 
   const rcp = resultats.find((resultat) => resultat.type === 'rcp');
+  const { erreurs, atypiques } = verifierRcpPdf(rcp?.sections ?? []);
+  if (erreurs.length || (REPARER && (atypiques.length || rcp.statut !== 'ok'))) {
+    bilan.echec += 1;
+    soucis.push({ cis: cible.code_cis, motif: 'RCP non écrit : ' + [...erreurs, ...atypiques, ...(rcp?.manquantes ?? [])].join(', ') });
+    continue;
+  }
   const statut = rcp?.statut ?? 'echec';
   bilan[statut] += 1;
   bilan.rubriques += resultats.reduce((somme, resultat) => somme + resultat.sections.length, 0);
@@ -334,6 +357,12 @@ for (const cible of cibles) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    if (REPARER) {
+      const source = await client.query(`SELECT 1 FROM docs.document_parse
+        WHERE code_cis=$1 AND document_type='rcp' AND source='bdpm_pdf' AND source_hash=$2 FOR UPDATE`,
+      [cible.code_cis, hash]);
+      if (!source.rowCount || enHtml.has(cible.code_cis + '|rcp')) throw new Error('Source modifiée');
+    }
 
     for (const resultat of resultats) {
       if (resultat.statut === 'echec') continue;
@@ -375,7 +404,7 @@ for (const cible of cibles) {
            manquantes = excluded.manquantes,
            source = excluded.source,
            parsed_at = now()`,
-        [cible.code_cis, resultat.type, hash, PARSER_VERSION, resultat.sections.length, resultat.statut, resultat.manquantes],
+        [cible.code_cis, resultat.type, hash, VERSION_PDF, resultat.sections.length, resultat.statut, resultat.manquantes],
       );
     }
 
@@ -414,7 +443,7 @@ console.log(`  RCP complet             ${nb(bilan.ok)}  (${pct(bilan.ok)})`);
 console.log(`  RCP partiel             ${nb(bilan.partiel)}  (${pct(bilan.partiel)})`);
 console.log(`  échec                   ${nb(bilan.echec)}`);
 console.log('');
-console.log(`  rubriques écrites       ${nb(bilan.rubriques)}`);
+console.log(`  rubriques découpées     ${nb(bilan.rubriques)}`);
 if (bilan.html > 0) console.log(`  laissés au HTML BDPM    ${nb(bilan.html)} document(s), publiés en HTML`);
 
 if (soucis.length > 0) {

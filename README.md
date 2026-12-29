@@ -241,18 +241,31 @@ eux, `main` ne compense pas : c'est la fiche info, pas le RCP.
 
 #### Documents au format PDF
 
-**L'application n'ingère rien** : elle lit `dbpm.cis_documents`, alimentée en
-amont. Un document sans HTML s'affiche avec un lien vers la version officielle
-et une mention explicite. Pas de sommaire, pas de texte : il n'y a rien à
-découper.
+Pour les spécialités sans HTML, `npm run build-pdf-sections` récupère le PDF
+européen indiqué par la BDPM. Poppler (`pdftotext -layout -nodiag`) extrait
+le texte en écartant les filigranes diagonaux. La fiche signale la reconstruction
+et conserve le lien officiel. Sans découpage exploitable, seul le lien est proposé.
 
 Les `file_path` sont **relatifs au site source** (`/documents/<CIS>/rcp_notice.pdf`).
 Servis tels quels ils pointeraient sur notre propre origine et donneraient un
 404 : ils sont résolus contre `DOCUMENT_BASE_URL` avant de passer la liste
 blanche `DOCUMENT_HOSTS`.
 
-Rendre ces documents consultables au même titre que les autres suppose une
-extraction texte à l'ingestion, hors du périmètre de ce dépôt.
+La maintenance vérifie la présence, l'unicité, le contenu et les titres des
+rubriques 4.2, 4.3, 4.5, 4.6, 4.8, 5.1, 5.2 et 6.1. Une rubrique absente,
+en double, vide ou réduite à un fragment de titre bloque le remplacement du
+RCP. Les intitulés atypiques sont signalés pour comparaison avec le PDF.
+
+Pour réparer uniquement le RCP d'une spécialité, conserver les PDF et les liens
+dans `.cache/pdf` et commencer par une simulation.
+
+```bash
+npm run build-pdf-sections -- --reparer-rcp --cis 69536790 --dry-run
+```
+
+Le mode réparation vérifie l'empreinte du PDF contre celle de la base ciblée.
+Il refuse les titres atypiques et les découpages partiels. Retirer `--dry-run`
+pour enregistrer les résultats, une transaction par CIS, sans modifier la notice.
 
 ### Choix structurants
 

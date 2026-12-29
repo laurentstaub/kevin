@@ -11,6 +11,7 @@ import { ROOT } from '../src/config.js';
 import { createPool } from '../src/db.js';
 import { falaise, plancher, age } from '../src/controles.js';
 import { compterOrphelins } from '../src/orphelins.js';
+import { auditerRcpPdf } from '../src/controle-pdf.js';
 
 const TOLERANT = process.argv.includes('--tolerant');
 const MAINTENANT = new Date();
@@ -124,6 +125,13 @@ try {
   console.log(`         Sur ${couverture.total} spécialités commercialisées, `
     + `${couverture.total - couverture.documents} sans RCP découpé, `
     + `${couverture.total - couverture.interactions} sans 4.5 et ${couverture.total - couverture.excipients} sans 6.1 lisibles`);
+
+  const pdf = await auditerRcpPdf(pool);
+  dire(pdf.erreurs.length || !pdf.total ? 'rupture' : 'ok',
+    `RCP PDF — ${pdf.erreurs.length} incomplets ou incohérents sur ${pdf.total}`,
+    pdf.erreurs.join('\n          '));
+  if (pdf.atypiques.length) dire('alerte', 'Titres PDF à comparer à la source', pdf.atypiques.join('\n          '));
+  if (pdf.sansTexte.length) dire('alerte', 'PDF sans RCP extrait, spécialités non commercialisées', pdf.sansTexte.join(', '));
 
   // ---- 4. Depuis quand rien n'a été écrit ? ------------------------------
   // Seule la date de dernière écriture n'est pas masquée par une moyenne.

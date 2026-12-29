@@ -90,6 +90,10 @@
   gap: var(--sp-1) var(--sp-2);
 }
 
+.formes-liste > li {
+  max-width: 100%;
+}
+
 /* Dépliant ouvert sur toute la rangée. */
 .formes-liste > li:has(> details[open]) {
   flex: 1 0 100%;
@@ -106,7 +110,7 @@
   /* Le rembourrage agrandit la zone de clic sans décaler la ligne. */
   padding: 0.2em 0.1em;
   font-size: var(--fs-sm);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 /* Encore autorisé, plus distribué : lisible, mais en retrait. */

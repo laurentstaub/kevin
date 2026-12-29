@@ -1,6 +1,6 @@
 import { splitHeading, coherentes } from './outline.js';
 import { deaccent } from './text.js';
-import { rubriqueNotice } from './rcp-plan.js';
+import { canonicalLabel, rubriqueNotice, rubriqueReconnue } from './rcp-plan.js';
 
 /**
  * Conversion d'un PDF de la BDPM (procédure centralisée, sans RCP HTML) en
@@ -35,7 +35,7 @@ const PUCE = /^\s*([\u2022\u25AA\u25CF\u00B7\u25E6\u2023\-\u2013\u2014]|\(?[a-z]
 
 /** Reprises du plan à l'intérieur d'une même annexe. */
 const REPRISE = {
-  rcp: /^\s*1\s*\.\s+D[E\u00c9]NOMINATION\b/i,
+  rcp: /^\s*1(?:\s*\.\s+D[EÉ]NOMINATION\b|\s+D[EÉ]NOMINATION DU M[EÉ]DICAMENT\s*$)/i,
   notice: /^\s*NOTICE\s*:/i,
 };
 
@@ -729,17 +729,48 @@ function tableaux(lignes, titres, echapper) {
   return html;
 }
 
+// Certains PDF omettent l’espace après le numéro, ou le point après un
+// numéro de chapitre. Ne jamais traiter « 12 ans » comme un titre.
+function retablirTitres(lignes) {
+  const reperes = [];
+  lignes.forEach((ligne, index) => {
+    const propre = ligne.trim();
+    const colle = propre.match(/^(\d\.\d)([A-ZÉ].*)$/);
+    if (colle && canonicalLabel(colle[1], colle[2])) lignes[index] = colle[1] + ' ' + colle[2];
+    if (!/^\d/.test(propre)) return;
+    const { number, label } = splitHeading(lignes[index].trim());
+    if (number && rubriqueReconnue('rcp', number, label)) reperes.push({ index, number });
+  });
+
+  // Ponlimsi : titre exact sans numéro. Exiger les deux voisins du plan
+  // et une seule occurrence pour éviter de promouvoir une mention du texte.
+  for (const [avant, numero, apres] of [['5.1', '5.2', '5.3'], ['6', '6.1', '6.2']]) {
+    const rang = reperes.findIndex(rep => rep.number === avant);
+    if (rang < 0 || reperes[rang + 1]?.number !== apres) continue;
+    const candidats = [];
+    for (let index = reperes[rang].index + 1; index < reperes[rang + 1].index; index++) {
+      if (canonicalLabel(numero, lignes[index].trim())) candidats.push(index);
+    }
+    if (candidats.length === 1) lignes[candidats[0]] = numero + ' ' + lignes[candidats[0]].trim();
+  }
+}
+
 export function versHtml(texte, type = 'doc') {
   const lignes = String(texte ?? '')
     .split('\n')
     .map((ligne) => ligne.replace(/\s+$/, ''))
     .filter((ligne, i, tab) => ligne.trim() || tab[i - 1]?.trim()); // pas deux vides d'affilée
 
+  if (type === 'rcp') retablirTitres(lignes);
   let candidats = [];
   lignes.forEach((ligne, i) => {
     const propre = ligne.trim();
-    if (!propre || propre.length > LONGUEUR_TITRE_MAX || !NUMERO_TITRE.test(propre)) return;
-    const { number, label } = splitHeading(propre);
+    if (!/^\d/.test(propre) || propre.length > LONGUEUR_TITRE_MAX) return;
+    const { number, label, canonical } = splitHeading(propre);
+    if (!NUMERO_TITRE.test(propre)) {
+      if (type !== 'rcp' || !number) return;
+      if (!canonical && (label !== label.toUpperCase() || !rubriqueReconnue(type, number, label))) return;
+    }
     if (number) candidats.push({ i, number, label });
   });
 
