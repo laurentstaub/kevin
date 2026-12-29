@@ -513,7 +513,7 @@ describe('API', { skip }, () => {
       assert.match(bloc, /<span>Ancienne information archivée<\/span>/);
       assert.doesNotMatch(bloc, /evil\.example\.com/);
       // L'information en cours s'annonce dans la barre, sans ouvrir le bloc.
-      assert.match(res.text, /id="onglet-securite"[^>]*aria-selected="false"[^>]*><span class="onglet-nom">Sécurité<\/span><span class="mention"[^>]*>En cours<\/span><span class="onglet-compte">2<\/span>/);
+      assert.match(res.text, /id="onglet-securite"[^>]*aria-selected="false"[^>]*><span class="onglet-nom">Sécurité<\/span><span class="point-securite"[^>]*><span class="sr-only">En cours<\/span><\/span>/);
     });
 
     it('n’affiche pas le bloc sans information', async () => {

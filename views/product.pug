@@ -80,7 +80,7 @@ block content
     }
     if (rcp) parcourir(rcp.arbre || rcp.rubriques, 0)
   if filtrable
-    +barreSituation()
+    +barreSituation(null, null, true)
       form.filtre-doc(role="search" hidden data-concepts=conceptsDocument)
         label.sr-only(for="filtre-doc") Chercher dans ce document
         input.filtre-champ#filtre-doc(
@@ -105,7 +105,7 @@ block content
             if cible
               a(href='#' + cible.id title=cible.numero + ' ' + cible.libelle)= lien[1]
   else
-    +barreSituation()
+    +barreSituation(null, null, true)
 
   //- Identité : fil ATC, dénomination, métadonnées. La dénomination est hors
   //- de l'en-tête pour pouvoir coller sous la barre jusqu'au bas de la page ;
@@ -215,6 +215,7 @@ block content
               span.signal-valeur= cas.valeur
 
   //- Colonne unique centrée, sans sommaire latéral : le document replié sert de plan.
+  .confirmation-copie(role="status" aria-atomic="true")
   .corps
     main.contenu
 
@@ -239,18 +240,17 @@ block content
       //- Une seule barre d'onglets pour la fiche, une seule règle : ce qui est
       //- souligné est ce qui s'affiche dessous. Délivrance en tête, les blocs,
       //- les documents, Alternatives en dernier. Choisi au chargement : le
-      //- premier document, ou Alternatives sous un filtre actif. Le compte des
-      //- blocs en petit, son sens en infobulle. Sans JavaScript, onglets des
+      //- premier document, ou Alternatives sous un filtre actif. Les compteurs restent en infobulle. Sans JavaScript, onglets des
       //- blocs cachés et blocs natifs (classe `js`, apparence.js).
       - const choisi = filtreActif && avecAlternatives ? 'alternatives' : (hasDocuments ? documents[0].anchor : 'delivrance')
       - const ligne = [{ id: 'delivrance', nom: 'Délivrance' }]
       - if (delivrance.indisponible) ligne[0].mentions = [['Conditions indisponibles', "Les conditions de prescription et de délivrance n'ont pas pu être lues"]]
       - else if (priseEnChargeIllisible) ligne[0].mentions = [['Prise en charge à vérifier', "Les indications ouvrant droit au remboursement n'ont pas pu être lues"]]
       - else if (rembourse) ligne[0].mentions = [['Indications remboursées', 'La prise en charge ne couvre que certaines indications, précisées dans le bloc']]
-      - else Object.assign(ligne[0], { compte: nbConditions > 0 ? String(nbConditions) : null, titre: nbConditions > 0 ? `${pluriel(nbConditions, 'condition')} de délivrance` : 'Aucune condition enregistrée' })
-      - if (avecEvaluation) ligne.push({ id: 'evaluation', nom: 'Avis HAS', compte: String(evaluation.length), titre: `${evaluation.length} avis de la Commission de la transparence` })
-      - if (avecSecurite) ligne.push({ id: 'securite', nom: 'Sécurité', compte: String(securite.total), titre: `${pluriel(securite.total, 'information')} de sécurité ANSM`, mentions: enCours > 0 ? [['En cours', "Information en cours d'affichage sur la base publique"]] : null })
-      - const fin = avecAlternatives ? [{ id: 'alternatives', nom: 'Alternatives', compte: panneFiltre ? null : String(options), titre: panneFiltre ? 'Données indisponibles' : pluriel(options, 'option') + (masquesTotal > 0 ? ` · ${pluriel(masquesTotal, 'masquée')} par le filtre` : '') }] : []
+      - else Object.assign(ligne[0], { titre: nbConditions > 0 ? `${pluriel(nbConditions, 'condition')} de délivrance` : 'Aucune condition enregistrée' })
+      - if (avecEvaluation) ligne.push({ id: 'evaluation', nom: 'HAS', titre: `${evaluation.length} avis de la Commission de la transparence` })
+      - if (avecSecurite) ligne.push({ id: 'securite', nom: 'Sécurité', titre: `${pluriel(securite.total, 'information')} de sécurité ANSM`, mentions: enCours > 0 ? [['En cours', "Information en cours d'affichage sur la base publique"]] : null })
+      - const fin = avecAlternatives ? [{ id: 'alternatives', nom: 'Alternatives', titre: panneFiltre ? 'Données indisponibles' : pluriel(options, 'option') + (masquesTotal > 0 ? ` · ${pluriel(masquesTotal, 'masquée')} par le filtre` : '') }] : []
       mixin ongletBloc(entree)
         button.onglet.onglet-bloc(
           type="button"
@@ -263,9 +263,11 @@ block content
         )
           span.onglet-nom= entree.nom
           each mention in (entree.mentions || [])
-            span.mention(title=mention[1])= mention[0]
-          if entree.compte
-            span.onglet-compte= entree.compte
+            if entree.id === 'securite'
+              span.point-securite(title=mention[1])
+                span.sr-only= mention[0]
+            else
+              span.mention(title=mention[1])= mention[0]
       .fiche-nav(role="tablist" aria-label="Contenu de la fiche")
         each entree in ligne
           +ongletBloc(entree)
@@ -469,8 +471,6 @@ block content
                   a(href=doc.url target="_blank" rel="noopener noreferrer") Version officielle
                 if doc.rubriques && doc.rubriques.length > 0
                   button.deplier(type="button" data-cible=doc.anchor) Tout déplier
-                //- Sans bouton : copier un passage y joint sa source (documents.js).
-                span.astuce-copie Un passage copié emporte sa source
                 if doc.manquantes && doc.manquantes.length > 0
                   span.manquantes Rubriques absentes du document source : #{doc.manquantes.join(', ')}
 

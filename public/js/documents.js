@@ -35,6 +35,17 @@ for (const panneau of panneaux) if (panneau?.tagName === 'DETAILS') panneau.open
 // Dernier document affiché : le filtre y reste quand un bloc est à l'écran.
 let dernierDocument = panneaux.findIndex((panneau, i) => estDocument(i) && !panneau.hidden);
 
+// Garder l’onglet visible sans déplacer la page lors d’un saut dans le RCP.
+function cadrerOnglet() {
+  const onglet = onglets.find(tab => tab.getAttribute('aria-selected') === 'true');
+  if (!onglet) return;
+  const ligne = onglet.parentElement;
+  const cadre = ligne.getBoundingClientRect();
+  const zone = onglet.getBoundingClientRect();
+  if (zone.left < cadre.left) ligne.scrollLeft += zone.left - cadre.left;
+  else if (zone.right > cadre.right) ligne.scrollLeft += zone.right - cadre.right;
+}
+
 // « until-found » : caché mais trouvable par la recherche du navigateur.
 // Non supporté, il vaut `hidden`.
 function activerOnglet(indice) {
@@ -46,12 +57,14 @@ function activerOnglet(indice) {
     onglet.tabIndex = actif ? 0 : -1;
     if (panneaux[i]) panneaux[i].hidden = actif ? false : 'until-found';
   });
+  cadrerOnglet();
 }
 
 // État servi par la page : le premier document, ou Alternatives sous un filtre.
 if (onglets.length > 0) {
   const choisi = onglets.findIndex((onglet) => onglet.getAttribute('aria-selected') === 'true');
   activerOnglet(choisi === -1 ? 0 : choisi);
+  if ('ResizeObserver' in window) new ResizeObserver(cadrerOnglet).observe(onglets[0].parentElement);
 } else {
   afficherSommaire(documents?.querySelector('.document'));
 }
@@ -652,7 +665,10 @@ if (filtre) {
 // document, rubrique, date, lien vers la rubrique), pour le transmettre au
 // prescripteur tel quel. Hors d'un document, la copie reste celle du navigateur.
 
+const confirmation = document.querySelector('.confirmation-copie');
+let finConfirmation;
 document.addEventListener('copy', (evenement) => {
+  if (!evenement.clipboardData || evenement.defaultPrevented) return;
   const selection = document.getSelection();
   const texte = selection?.toString().replace(/\s+/g, ' ').trim();
   if (!texte) return;
@@ -676,4 +692,9 @@ document.addEventListener('copy', (evenement) => {
 
   evenement.clipboardData.setData('text/plain', `« ${texte} »\n— ${source}. ${lien}`);
   evenement.preventDefault();
+  if (confirmation) {
+    clearTimeout(finConfirmation);
+    confirmation.textContent = 'Passage copié avec sa source';
+    finConfirmation = setTimeout(() => { confirmation.textContent = ''; }, 2200);
+  }
 });

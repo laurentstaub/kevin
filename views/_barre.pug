@@ -7,10 +7,15 @@
 //- @param {string} valeur  la requête en cours, s'il y en a une
 //- Contenu du bloc (facultatif) : un outil de la page, posé sous le champ de
 //- recherche, dans la barre collante (le filtre du document sur la fiche).
-mixin barreSituation(titre, valeur)
+mixin barreSituation(titre, valeur, fiche)
   header.barre
     .barre-inner
-      a.retour(href="/") ← Accueil
+      if fiche
+        a.retour-maison(href="/" aria-label="Accueil" title="Accueil")
+          svg(viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true")
+            path(d="M3 10 12 3l9 7M5 9v12h5v-7h4v7h5V9")
+      else
+        a.retour(href="/") ← Accueil
       if block
         .barre-champs
           +champRecherche(valeur || '', true)

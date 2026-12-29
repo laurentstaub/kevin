@@ -1,6 +1,53 @@
 /* Fiche produit : bandeau d'identité pleine largeur, sur l'axe unique de la page.
  * Ni carte ni encadré : filets et blanc portent la hiérarchie. */
 
+/* Même largeur utile pour la recherche, l'identité, la bande et le document. */
+:root { --bord-fiche: var(--sp-4); }
+
+.barre-inner, .signaletique-inner, .corps {
+  max-width: calc(var(--colonne) + 2 * var(--bord-fiche));
+  padding-inline: var(--bord-fiche);
+}
+
+.barre-inner { position: relative; }
+.barre-inner > .search-compacte { max-width: none; }
+.barre-inner .search-input, .barre-inner .filtre-champ { line-height: 1.4; }
+
+.retour-maison, .barre-inner .theme {
+  position: absolute;
+  top: var(--sp-1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3em;
+  min-width: 2rem;
+  min-height: 2rem;
+  color: var(--muted);
+}
+
+.retour-maison { right: 100%; }
+.retour-maison:hover { color: var(--accent); }
+.barre-inner .theme { right: auto; left: 100%; border: 0; padding: 0; }
+.barre-inner .theme > :first-child { font-size: 1rem; }
+.barre-inner .theme[hidden] { display: none; }
+
+@media (max-width: 60rem) {
+  .barre-inner .theme-libelle { display: none; }
+  .barre-inner .theme { font-size: var(--fs-base); }
+}
+
+@media (max-width: 56rem) {
+  .retour-maison { left: 0; right: auto; }
+  .barre-inner .theme { left: auto; right: 0; }
+}
+
+@media (max-width: 52rem) {
+  :root { --bord-fiche: var(--sp-2); }
+  .barre-inner .search-compacte { margin-inline: var(--sp-3); min-width: 0; }
+  .retour-maison { left: 0.25rem; }
+  .barre-inner .theme { right: 0.25rem; }
+}
+
 /* Bandeau d'identité blanc : la teinte est réservée à l'habillage (barre, rail).
    En deux parts, le fil ATC au-dessus et les métadonnées au-dessous de la
    dénomination, qui colle entre les deux. */
@@ -146,10 +193,9 @@
 }
 
 .signaletique-inner {
-  max-width: var(--colonne);
   margin: 0 auto;
   min-height: 2.5rem;
-  padding: 0.35rem var(--sp-4);
+  padding-block: 0.35rem;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -245,35 +291,15 @@ a.signal-valeur {
   border-bottom: var(--rule-width) solid var(--rule-medium);
 }
 
-/* Barre de la fiche : des onglets, et une carte. L'onglet choisi est soudé au
-   panneau teinté qu'il affiche, un seul à la fois. Délivrance en tête,
-   Alternatives en dernier, sans séparateur. Sans JavaScript, onglets des blocs
-   cachés et blocs natifs, repliables, sans carte. */
-:root {
-  /* La carte déborde de la colonne d'autant : le texte garde sa largeur. */
-  --carte-marge: var(--sp-3);
-}
-
-@media (max-width: 52rem) {
-  :root {
-    --carte-marge: var(--sp-1);
-  }
-}
-
+/* Une ligne, défilable si les onglets ne tiennent pas ensemble. */
 .fiche-nav {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 0;
-  /* Un peu d'air sous la bande signalétique. */
-  margin: var(--sp-2) 0 var(--sp-1);
-  border-bottom: var(--rule-width) solid var(--rule-medium);
-}
-
-/* Le filet de la barre devient le haut de la carte : même largeur qu'elle. */
-.js .fiche-nav {
-  margin: var(--sp-2) calc(-1 * var(--carte-marge)) 0;
-  padding: 0 calc(var(--carte-marge) - 0.5em);
+  align-items: stretch;
+  gap: var(--sp-2);
+  overflow-x: auto;
+  scrollbar-width: thin;
+  margin-top: var(--sp-1);
+  border-bottom: var(--rule-width) solid var(--rule);
 }
 
 html:not(.js) .onglet-bloc {
@@ -304,71 +330,47 @@ html:not(.js) .onglet-bloc {
 
 .onglet {
   appearance: none;
+  flex: none;
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   gap: 0.35em;
+  white-space: nowrap;
   background: none;
-  border: var(--rule-width) solid transparent;
-  border-bottom: 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
   border-radius: 0;
-  margin-bottom: calc(-1 * var(--rule-width));
-  padding: var(--sp-1) 0.5em;
-  font-family: var(--font-body);
-  font-size: var(--fs-base);
-  font-weight: 600;
-  line-height: 1.3;
+  padding: var(--sp-1) 0;
+  font: 600 var(--fs-sm)/1.4 var(--font-body);
   color: var(--muted);
   cursor: pointer;
 }
 
-.onglet:hover {
-  color: var(--ink);
-}
+.onglet:focus-visible { outline-offset: -2px; }
+.onglet:hover { color: var(--ink); }
 
-/* Onglet affiché : en couleur d'accent, et soudé à sa carte (même teinte, même
-   filet ; l'ombre efface le filet de la barre sous lui). */
 .onglet[aria-selected='true'] {
   color: var(--accent);
+  border-bottom-color: currentColor;
 }
 
-.js .onglet[aria-selected='true'] {
-  background: var(--bg-tint);
-  border-color: var(--rule-medium);
-  box-shadow: 0 var(--rule-width) 0 var(--bg-tint);
+.point-securite {
+  width: 0.55em;
+  height: 0.55em;
+  border-radius: 50%;
+  background: light-dark(#995009, #ffb867);
 }
 
-.js .contenu > details.en-ligne:not([hidden]),
-.js .bloc-documents > article.document:not([hidden]) {
-  background: var(--bg-tint);
-  border: var(--rule-width) solid var(--rule-medium);
-  border-top: 0;
-  margin-inline: calc(-1 * var(--carte-marge));
-  padding: var(--sp-2) var(--carte-marge) var(--sp-3);
+.onglet .mention { font-weight: 400; }
+
+@media (min-width: 52.01rem) {
+  .fiche-nav:not(:has(.mention)) { gap: var(--sp-3); }
+  .fiche-nav:not(:has(.mention)) .onglet { font-size: var(--fs-base); }
 }
 
-/* Le haut de la carte fait déjà filet et marge : son premier élément n'en
-   ajoute pas (« Aucune condition enregistrée »). */
 .js .contenu > details.en-ligne > summary + * {
   margin-top: 0;
   border-top: 0;
   padding-top: 0;
-}
-
-/* Ce qui colle ou masque le texte dessous prend la teinte de la carte. */
-.js .rubrique[open] > .rubrique-tete {
-  background: var(--bg-tint);
-}
-
-/* Le compte d'un bloc : petit, gris ; son sens est en infobulle. */
-.onglet-compte {
-  font-size: var(--fs-xs);
-  font-weight: 400;
-  color: var(--faint);
-  font-variant-numeric: tabular-nums;
-}
-
-.onglet .mention {
-  font-weight: 400;
 }
 
 /* Les onglets sont dans la barre au-dessus : le document la suit sans blanc. */
@@ -637,22 +639,30 @@ td.forme {
   gap: 0 var(--sp-2);
   font-size: var(--fs-xs);
   color: var(--muted);
-  margin: var(--sp-2) 0 0;
+  margin: var(--sp-1) 0;
   max-width: none;
 }
 
-/* Sur écran tactile, on copie rarement : l'astuce y serait du bruit. */
-@media (hover: none) {
-  .astuce-copie {
-    display: none;
-  }
+.confirmation-copie:not(:empty) {
+  position: fixed;
+  bottom: calc(var(--sp-2) + env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 31;
+  width: max-content;
+  max-width: 90%;
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--radius-control);
+  background: var(--ink);
+  color: var(--bg);
+  font-size: var(--fs-sm);
+  pointer-events: none;
 }
 
 /* Filets posés en CSS, indépendamment des éléments présents. */
-.document-meta > * + *::before {
-  content: '|';
-  color: var(--rule);
-  margin-right: 0.6em;
+.document-meta > * + * {
+  padding-left: var(--sp-2);
+  border-left: var(--rule-width) solid var(--rule-medium);
 }
 
 /* ---------- Découpe des titres : numéro / libellé ---------- */
@@ -1338,11 +1348,6 @@ details.rubrique {
     padding-top: 0;
   }
 
-  .signaletique-inner {
-    padding-left: var(--sp-2);
-    padding-right: var(--sp-2);
-  }
-
   /* Dénomination et bande défilent avec la page : repliée, la bande collante
      couvrirait un quart de l'écran. Seule la barre reste collée ; les titres
      de rubrique et les ancres se calent sous elle. */
@@ -1492,17 +1497,7 @@ details.rubrique {
     border: 0;
   }
 
-  /* Pas de carte sur papier : ni teinte ni cadre. */
-  .js .contenu > details.en-ligne:not([hidden]),
-  .js .bloc-documents > article.document:not([hidden]),
-  .js .onglet[aria-selected='true'] {
-    background: none;
-    border: 0;
-    box-shadow: none;
-    margin-inline: 0;
-    padding-inline: 0;
-  }
-
+  .confirmation-copie,
   .onglet[aria-selected='false'],
   .onglet-bloc {
     display: none;
@@ -1515,6 +1510,7 @@ details.rubrique {
   }
 
   .onglet[aria-selected='true'] {
+    border: 0;
     padding: 0;
     background: none;
     color: #000;
@@ -1639,7 +1635,6 @@ a mark.surligne {
    décompte, deux pas. Caché sans JavaScript (`hidden` l'emporte sur le flex). */
 .barre-champs {
   flex: 1 1 20rem;
-  max-width: 34rem;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -1660,7 +1655,6 @@ a mark.surligne {
 .barre-champs:has(.sommaire-rcp:not([hidden])) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  max-width: 39rem;
 }
 
 .barre-champs :is(.search-compacte, .acces-rcp) { grid-column: 1 / -1; }
@@ -1699,18 +1693,6 @@ a mark.surligne {
 @media (max-width: 52rem) {
   .acces-rcp:not([hidden]) { display: none; }
   .filtre-detail { display: none; }
-}
-
-/* La place sous « Accueil » accueille le sommaire sans rétrécir le filtre. */
-@media (max-width: 40rem) {
-  .barre-inner:has(.sommaire-rcp:not([hidden])) {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 0.35rem;
-  }
-  .barre-champs:has(.sommaire-rcp:not([hidden])) { display: contents; }
-  .barre-champs .search-compacte { grid-column: 2; }
-  .sommaire-rcp { grid-area: 2 / 1; }
 }
 
 .filtre-champ {

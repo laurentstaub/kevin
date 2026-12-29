@@ -256,7 +256,9 @@ describe('rendu des gabarits', () => {
 
     // Citer : documents.js lit le libellé du document et la ligne de service le dit.
     assert.match(html, /<article class="document" id="doc-rcp" data-type="rcp" data-libelle="rcp"/);
-    assert.match(html, /<span class="astuce-copie">Un passage copié emporte sa source<\/span>/);
+    assert.doesNotMatch(html, /astuce-copie|onglet-compte|← Accueil/);
+    assert.match(html, /class="retour-maison"[^>]+aria-label="Accueil"/);
+    assert.match(html, /class="confirmation-copie" role="status" aria-atomic="true"><\/div>/);
 
     const pdf = rendre('product', produit({ hasDocuments: true, documents: [doc('rcp_notice', null)] }));
     assert.doesNotMatch(pdf, /filtre-doc/);
@@ -299,7 +301,7 @@ describe('rendu des gabarits', () => {
     assert.match(html, /<details class="bloc en-ligne" id="evaluation">/);
     // La ligne des blocs annonce l'évaluation et son compte, fermée ; la sécurité,
     // absente du produit, n'y est pas.
-    assert.match(html, /<div class="fiche-nav" role="tablist"[^>]*>.*<button class="onglet onglet-bloc" type="button" role="tab" id="onglet-evaluation" aria-controls="evaluation" aria-selected="false" tabindex="-1" title="2 avis de la Commission de la transparence"><span class="onglet-nom">Avis HAS<\/span><span class="onglet-compte">2<\/span><\/button>/s);
+    assert.match(html, /<div class="fiche-nav" role="tablist"[^>]*>.*<button class="onglet onglet-bloc" type="button" role="tab" id="onglet-evaluation" aria-controls="evaluation" aria-selected="false" tabindex="-1" title="2 avis de la Commission de la transparence"><span class="onglet-nom">HAS<\/span><\/button>/s);
     assert.doesNotMatch(html, /aria-controls="securite"/);
     assert.match(html, /<span class="bloc-compte">2 avis<\/span>/);
     assert.match(html, /<strong class="avis-valeur">SMR important<\/strong> — Le service médical rendu est important\./);
@@ -798,7 +800,7 @@ describe('rendu des gabarits', () => {
     assert.match(html, /<details class="bloc en-ligne" id="alternatives" open/);
     // Filtre actif : le bloc est ouvert, son bouton le dit, avec les masqués.
     // Filtre actif : l'onglet Alternatives est choisi au chargement.
-    assert.match(html, /aria-controls="alternatives" aria-selected="true" tabindex="0" title="1 option · 1 masquée par le filtre"><span class="onglet-nom">Alternatives<\/span><span class="onglet-compte">1<\/span>/);
+    assert.match(html, /aria-controls="alternatives" aria-selected="true" tabindex="0" title="1 option · 1 masquée par le filtre"><span class="onglet-nom">Alternatives<\/span>/);
     assert.match(html, /1 option · 1 masquée/);
     assert.match(html, /class="filtre-excipient actif"[^>]*>lactose<span class="filtre-ici"> \(ce produit\)/);
     // Ôter le seul filtre actif ramène à la fiche sans paramètre ; en ajouter un les cumule.
