@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { organiser, planDe } from '../../src/sections.js';
-import { withSections } from '../../src/documents.js';
+import { arbreRubriques, withSections } from '../../src/documents.js';
 
 const rubrique = (type, position, numero, libelle, texte, profondeur = 2) => ({
   document_type: type,
@@ -150,6 +150,15 @@ describe('rubriques ouvertes', () => {
 });
 
 describe('withSections', () => {
+  it('imbrique les niveaux sans confondre 4.1 et 4.10 ni modifier la liste source', () => {
+    const rubriques = ['4', '4.1', '4.1.1', '4.10', '5'].map(numero => ({ numero }));
+    const arbre = arbreRubriques(rubriques);
+    assert.deepEqual(arbre.map(noeud => noeud.numero), ['4', '5']);
+    assert.deepEqual(arbre[0].enfants.map(noeud => noeud.numero), ['4.1', '4.10']);
+    assert.equal(arbre[0].enfants[0].enfants[0].numero, '4.1.1');
+    assert.ok(rubriques.every(entree => !('enfants' in entree)));
+  });
+
   const documents = [
     { type: 'rcp', anchor: 'doc-rcp', label: 'RCP', html: '<p>brut</p>', sections: [] },
     { type: 'main', anchor: 'doc-main', label: 'Fiche info', html: '<p>info</p>', sections: [] },
@@ -158,6 +167,10 @@ describe('withSections', () => {
   it('greffe les rubriques sur le document correspondant', () => {
     const fusion = withSections(documents, organiser(RUBRIQUES, ETATS));
     assert.equal(fusion[0].rubriques.length, 4);
+    const [, clinique, pharmacologie] = fusion[0].arbre;
+    assert.equal(clinique.enfants[0].numero, '4.1');
+    assert.equal(pharmacologie.numero, '5');
+    assert.equal(pharmacologie.enfants[0].id, fusion[0].rubriques[3].id);
     assert.equal(fusion[0].source, 'bdpm_pdf');
   });
 

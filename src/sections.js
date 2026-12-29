@@ -53,7 +53,7 @@ export function organiser(rubriques, etats) {
       canonical: rubrique.canonical,
       // Passes de lecture à l'affichage : réglables sans rejouer le découpage.
       html: lisibilite(rubrique.html, { type: rubrique.document_type, numero: rubrique.numero }),
-      // Rubrique sans contenu propre (« 4. Données cliniques ») : ne se déplie pas.
+      // Titre sans texte propre : ses sous-rubriques constituent son contenu.
       charniere: texte.trim() === '',
       // Sert au contraste du libellé, pas à l'ouverture.
       essentielle: essentielles.includes(rubrique.numero),

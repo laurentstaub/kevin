@@ -17,6 +17,13 @@ function idDeAncre(hash) {
 }
 
 const documents = document.querySelector('#documents');
+const sommaire = document.querySelector('.sommaire-rcp');
+const acces = document.querySelector('.acces-rcp');
+function afficherSommaire(article) {
+  if (!sommaire) return;
+  sommaire.hidden = article?.dataset.type !== 'rcp';
+  acces.hidden = sommaire.hidden || !acces.childElementCount;
+}
 // Barre de la fiche : blocs (Délivrance, Avis HAS…) et documents, un seul
 // affiché. Les blocs sont des <details> natifs, ouverts une fois pour toutes :
 // l'onglet les montre ou les cache, sans JavaScript ils se replient seuls.
@@ -31,6 +38,7 @@ let dernierDocument = panneaux.findIndex((panneau, i) => estDocument(i) && !pann
 // « until-found » : caché mais trouvable par la recherche du navigateur.
 // Non supporté, il vaut `hidden`.
 function activerOnglet(indice) {
+  afficherSommaire(panneaux[indice]);
   if (estDocument(indice)) dernierDocument = indice;
   onglets.forEach((onglet, i) => {
     const actif = i === indice;
@@ -44,6 +52,8 @@ function activerOnglet(indice) {
 if (onglets.length > 0) {
   const choisi = onglets.findIndex((onglet) => onglet.getAttribute('aria-selected') === 'true');
   activerOnglet(choisi === -1 ? 0 : choisi);
+} else {
+  afficherSommaire(documents?.querySelector('.document'));
 }
 
 // Le navigateur révèle seul un panneau trouvé : les onglets doivent suivre,
@@ -65,19 +75,6 @@ onglets.forEach((onglet, i) => {
 });
 
 /**
- * Sous-rubriques d'une charnière (ex. 6.1 à 6.6 pour « 6. »), qui la suivent
- * comme frères, jusqu'au prochain titre de même rang.
- */
-function sousRubriques(charniere) {
-  const suite = [];
-  for (let voisin = charniere.nextElementSibling; voisin; voisin = voisin.nextElementSibling) {
-    if (voisin.classList.contains('charniere') || voisin.classList.contains('rub-n1')) break;
-    if (voisin.tagName === 'DETAILS') suite.push(voisin);
-  }
-  return suite;
-}
-
-/**
  * Titre visible d'une cible : il porte la marge d'ancrage. Un bloc de la barre
  * n'a plus de titre : on vise la barre, qui le nomme, et le bloc dessous.
  */
@@ -97,10 +94,6 @@ function reveler(id) {
   // La cible peut être elle-même un <details>.
   for (let noeud = cible; noeud; noeud = noeud.parentElement) {
     if (noeud.tagName === 'DETAILS') noeud.open = true;
-  }
-
-  if (cible.classList.contains('charniere')) {
-    for (const rubrique of sousRubriques(cible)) rubrique.open = true;
   }
 
   return cible;
@@ -129,15 +122,20 @@ if (location.hash) {
 
 // « Tout déplier » / « Tout replier ».
 for (const bouton of document.querySelectorAll('.deplier')) {
+  const panneau = document.getElementById(bouton.dataset.cible);
+  if (!panneau) continue;
+  const blocs = [...panneau.querySelectorAll('details.rubrique')];
+  const toutOuvert = () => blocs.every(bloc => bloc.open);
+  const actualiser = () => {
+    bouton.textContent = toutOuvert() ? 'Tout replier' : 'Tout déplier';
+  };
   bouton.addEventListener('click', () => {
-    const panneau = document.getElementById(bouton.dataset.cible);
-    if (!panneau) return;
-
-    const blocs = [...panneau.querySelectorAll('details.rubrique')];
-    const ouvrir = blocs.some((bloc) => !bloc.open);
+    const ouvrir = !toutOuvert();
     for (const bloc of blocs) bloc.open = ouvrir;
-    bouton.textContent = ouvrir ? 'Tout replier' : 'Tout déplier';
+    actualiser();
   });
+  panneau.addEventListener('toggle', actualiser, true);
+  actualiser();
 }
 
 // ---------------------------------------------------------------------------
@@ -231,39 +229,6 @@ if (enveloppes.length > 0) {
   documents?.addEventListener('toggle', bientot, true);
   for (const onglet of onglets) onglet.addEventListener('click', bientot);
   bientot();
-}
-
-// ---------------------------------------------------------------------------
-// Charnières : ouvrir et refermer une rubrique entière (ex. 6.1 à 6.6) d'un geste.
-// Bouton créé ici et non dans le gabarit : sans JavaScript, il serait inerte.
-
-for (const charniere of document.querySelectorAll('.charniere')) {
-  const groupe = sousRubriques(charniere);
-  if (groupe.length === 0) continue;
-
-  const bouton = document.createElement('button');
-  bouton.type = 'button';
-  bouton.className = 'charniere-bascule';
-  bouton.append(...charniere.childNodes);
-  charniere.append(bouton);
-
-  const etat = () => {
-    const ouvert = groupe.some((bloc) => bloc.open);
-    charniere.classList.toggle('ouverte', ouvert);
-    bouton.setAttribute('aria-expanded', ouvert ? 'true' : 'false');
-    return ouvert;
-  };
-
-  bouton.addEventListener('click', () => {
-    const fermer = etat();
-    for (const bloc of groupe) bloc.open = !fermer;
-    etat();
-  });
-
-  // L'état suit aussi les ouvertures manuelles des sous-rubriques.
-  for (const bloc of groupe) bloc.addEventListener('toggle', etat);
-
-  etat();
 }
 
 // ---------------------------------------------------------------------------
@@ -488,6 +453,7 @@ if (filtre) {
   const compter = () => {
     for (const bouton of boutons) bouton.disabled = marques.length === 0;
     if (marques.length === 0) {
+      compte.title = '';
       compte.textContent = motifLitteral(champ.value) ? 'Aucune occurrence' : '';
       return;
     }
@@ -510,6 +476,10 @@ if (filtre) {
     marques[courant]?.classList.remove('filtre-actif');
     courant = (indice + marques.length) % marques.length;
     const marque = marques[courant];
+    // L’utilisateur a pu replier un chapitre entre deux occurrences.
+    for (let noeud = marque.parentElement; noeud; noeud = noeud.parentElement) {
+      if (noeud.matches('details.rubrique')) noeud.open = true;
+    }
     marque.classList.add('filtre-actif');
     // La bande, collante, est souvent déjà à l'écran : on ne quitte pas la lecture.
     const cadre = marque.getBoundingClientRect();
@@ -536,9 +506,25 @@ if (filtre) {
     courant = -1;
   };
 
+  // Seuls un numéro ou un alias exact du RCP affiché déclenchent un saut.
+  const alias = new Map([['poso', '4.2'], ['pharmaco', '5'], ['cinetique', '5.2']]);
+  const destination = () => {
+    if (!sommaire || sommaire.hidden) return null;
+    const saisie = plierSaisie(champ.value);
+    const numero = alias.get(saisie) ?? saisie;
+    return [...sommaire.options].find(option => option.dataset.numero === numero);
+  };
+
   const appliquer = () => {
     lever();
     corps = corpsAffiche();
+    const cible = destination();
+    if (cible) {
+      compter();
+      compte.textContent = '↵ ' + cible.dataset.numero;
+      compte.title = cible.label;
+      return;
+    }
     const motif = motifFiltre(champ.value, concepts);
     if (!motif || !corps) {
       compter();
@@ -567,6 +553,36 @@ if (filtre) {
   };
 
   let attente = null;
+  const rejoindre = (id) => {
+    clearTimeout(attente);
+    champ.value = '';
+    lever();
+    compter();
+    const cible = reveler(id);
+    if (!cible) return;
+    // Pour la pharmacologie, donner directement à lire les deux parties.
+    if (cible.dataset.numero === '5') {
+      for (const enfant of cible.querySelectorAll(':scope > details.rubrique')) {
+        if (['5.1', '5.2'].includes(enfant.dataset.numero)) enfant.open = true;
+      }
+    }
+    if (location.hash !== '#' + id) location.hash = id;
+    cible.scrollIntoView({ block: 'start' });
+  };
+  if (sommaire) {
+    champ.title += ' · RCP : numéro, poso, pharmaco ou cinétique puis Entrée';
+    sommaire.addEventListener('change', () => {
+      const id = sommaire.value;
+      sommaire.value = '';
+      if (id) rejoindre(id);
+    });
+    acces.addEventListener('click', evenement => {
+      const lien = evenement.target.closest('a');
+      if (!lien || evenement.metaKey || evenement.ctrlKey || evenement.shiftKey || evenement.altKey) return;
+      evenement.preventDefault();
+      rejoindre(idDeAncre(lien.hash));
+    });
+  }
   champ.addEventListener('input', () => {
     // Un bloc à l'écran : on cherche dans un document, on y revient.
     const actif = onglets.findIndex((onglet) => onglet.getAttribute('aria-selected') === 'true');
@@ -581,7 +597,11 @@ if (filtre) {
   champ.addEventListener('keydown', (evenement) => {
     if (evenement.key === 'Enter') {
       evenement.preventDefault();
-      aller(courant + (evenement.shiftKey ? -1 : 1), true);
+      const cible = destination();
+      if (cible) {
+        rejoindre(cible.value);
+        if (ordinateur) champ.focus({ preventScroll: true });
+      } else aller(courant + (evenement.shiftKey ? -1 : 1), true);
     } else if (evenement.key === 'Escape' && champ.value) {
       evenement.preventDefault();
       champ.value = '';

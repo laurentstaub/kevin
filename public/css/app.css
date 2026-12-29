@@ -1593,7 +1593,6 @@ a.point:focus-visible {
    tour à l'ouverture. Jamais souligné : le soulignement est réservé aux liens. */
 .bloc-tete .section-titre::before,
 .rubrique-tete .num::before,
-.charniere .num::before,
 .formes-plus::before,
 .molecules-plus::before,
 .notice-site > summary::before,
@@ -1612,7 +1611,6 @@ a.point:focus-visible {
 
 .bloc[open] > .bloc-tete .section-titre::before,
 .rubrique[open] > .rubrique-tete .num::before,
-.charniere.ouverte .num::before,
 details[open] > .formes-plus::before,
 details[open] > .molecules-plus::before,
 .notice-site[open] > summary::before,
@@ -1626,7 +1624,6 @@ details[open] > .molecules-plus::before,
 @media (prefers-reduced-motion: reduce) {
   .bloc-tete .section-titre::before,
   .rubrique-tete .num::before,
-  .charniere .num::before,
   .formes-plus::before,
   .molecules-plus::before,
   .notice-site > summary::before,

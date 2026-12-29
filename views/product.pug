@@ -16,18 +16,20 @@ block content
         libelle !== choix.variante ? choix.variante : null].filter(Boolean).join(' — ') || null)
     )= libelle || choix.variante
 
-  mixin rubrique(entree, ouverte)
-    if entree.charniere
+  mixin rubrique(entree)
+    - const chapitre = entree.enfants && entree.enfants.length > 0
+    if entree.charniere && !chapitre
       h4.charniere(id=entree.id)
         span.num= entree.numero
         span(class=entree.canonical || entree.libelle !== entree.libelle.toUpperCase() ? 'lab' : 'lab lab-brut')= entree.libelle.trim()
     else
-      details.rubrique(id=entree.id open=ouverte class=`rub-n${entree.profondeur}` class=(entree.essentielle ? 'essentielle' : null))
+      details.rubrique(id=entree.id data-numero=entree.numero open=(chapitre || entree.clinique === true) class={chapitre: chapitre} class=`rub-n${entree.profondeur}` class=(entree.essentielle ? 'essentielle' : null))
         summary.rubrique-tete
           span.num= entree.numero
           span(class=entree.canonical || entree.libelle !== entree.libelle.toUpperCase() ? 'lab' : 'lab lab-brut')= entree.libelle.trim()
-        .rubrique-corps!= entree.html
-        if signaler
+        if !entree.charniere || entree.html && entree.html.trim()
+          .rubrique-corps!= entree.html
+        if signaler && !entree.charniere
           a.signaler(href=signaler(entree)) Signaler une erreur
         //- Là où on lit les interactions : cette spécialité croisée avec un ou
         //- plusieurs autres médicaments, lus dans la 4.5 des deux RCP (page
@@ -54,6 +56,10 @@ block content
                 svg(viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false")
                   path(d="M20 5v6a3 3 0 0 1-3 3H5M9 10l-4 4 4 4" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round")
 
+        if chapitre
+          each enfant in entree.enfants
+            +rubrique(enfant)
+
   //- Sans titre : la dénomination elle-même colle sous la barre au défilement.
   //- Sous le champ de recherche, le filtre du document lu (onglet actif), en
   //- direct : surligne ce qu'on tape, déplie les rubriques qui le contiennent,
@@ -61,6 +67,18 @@ block content
   //- Toujours à portée, dans la barre collante. JavaScript seul : caché tant
   //- que documents.js ne l'a pas pris en charge.
   - const filtrable = (documents || []).some((doc) => (doc.rubriques && doc.rubriques.length > 0) || doc.html)
+  - const rcp = (documents || []).find(doc => doc.type === 'rcp' && doc.rubriques && doc.rubriques.length)
+  - const raccourcis = [['4.2', 'Posologie'], ['4.3', 'Contre-indications'], ['4.5', 'Interactions'], ['4.6', 'Grossesse'], ['4.8', 'Effets indésirables'], ['5', 'Pharmacologie'], ['6.1', 'Excipients']]
+  -
+    const planRcp = []
+    function parcourir(entrees, niveau) {
+      for (const entree of entrees) {
+        const enfants = entree.enfants || []
+        if (!entree.charniere || enfants.length) planRcp.push({ id: entree.id, numero: entree.numero, libelle: entree.libelle, niveau })
+        if (enfants.length) parcourir(enfants, niveau + 1)
+      }
+    }
+    if (rcp) parcourir(rcp.arbre || rcp.rubriques, 0)
   if filtrable
     +barreSituation()
       form.filtre-doc(role="search" hidden data-concepts=conceptsDocument)
@@ -76,6 +94,16 @@ block content
         span.filtre-compte(aria-live="polite")
         button.filtre-pas(type="button" data-pas="-1" disabled aria-label="Occurrence précédente" title="Précédente (Maj + Entrée)") ↑
         button.filtre-pas(type="button" data-pas="1" disabled aria-label="Occurrence suivante" title="Suivante (Entrée)") ↓
+      if planRcp.length
+        select.sommaire-rcp(aria-label="Aller à une rubrique du RCP" hidden)
+          option(value="") Aller à
+          each entree in planRcp
+            option(value=entree.id data-numero=entree.numero)= '  '.repeat(entree.niveau) + entree.numero + ' ' + entree.libelle
+        nav.acces-rcp(aria-label="Accès rapide au RCP" hidden)
+          each lien in raccourcis
+            - const cible = planRcp.find(entree => entree.numero === lien[0])
+            if cible
+              a(href='#' + cible.id title=cible.numero + ' ' + cible.libelle)= lien[1]
   else
     +barreSituation()
 
@@ -457,9 +485,9 @@ block content
 
               if doc.rubriques && doc.rubriques.length > 0
                 .rubriques
-                  //- Numérotation et ordre officiels ; seules les rubriques cliniques s'ouvrent.
-                  each rubrique in doc.rubriques
-                    +rubrique(rubrique, rubrique.clinique === true)
+                  //- Chapitres ouverts pour garder les intitulés visibles à l’arrivée.
+                  each entree in (doc.arbre || doc.rubriques)
+                    +rubrique(entree)
 
               else if doc.html
                 .document-corps!= doc.html

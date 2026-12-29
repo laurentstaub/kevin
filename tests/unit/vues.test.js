@@ -179,6 +179,36 @@ describe('rendu des gabarits', () => {
     assert.match(html, /class="barre"/);
   });
 
+  it('replier un chapitre masque aussi les titres de ses sous-rubriques', () => {
+    const chapitre = { id: 'rcp-3', numero: '4', profondeur: 1, libelle: 'Données cliniques', charniere: true };
+    const enfant = { id: 'rcp-4', numero: '4.1', profondeur: 2, libelle: 'Indications', clinique: true, html: '<p>Exemple</p>' };
+    const html = rendre('product', produit({
+      hasDocuments: true,
+      documents: [{
+        type: 'rcp', anchor: 'doc-rcp', court: 'RCP', label: 'RCP',
+        rubriques: [chapitre, enfant], arbre: [{ ...chapitre, enfants: [enfant] }],
+      }],
+    }));
+    assert.match(html, /<details[^>]*id="rcp-3"[^>]*><summary[^>]*>.*?<\/summary><details[^>]*id="rcp-4"[^>]*>/);
+    assert.match(html, /<p>Exemple<\/p><\/div><\/details><\/details>/);
+  });
+
+  it('limite les raccourcis et le sommaire aux rubriques disponibles du RCP', () => {
+    const enfant = { id: 'rcp-7', numero: '5.2', libelle: 'Propriétés pharmacocinétiques', profondeur: 2, html: '<p>Exemple</p>' };
+    const chapitre = { id: 'rcp-6', numero: '5', libelle: 'Propriétés pharmacologiques', profondeur: 1, charniere: true, enfants: [enfant] };
+    const html = rendre('product', produit({
+      hasDocuments: true,
+      documents: [{
+        type: 'rcp', anchor: 'doc-rcp', court: 'RCP', label: 'RCP',
+        rubriques: [chapitre, enfant], arbre: [chapitre],
+      }],
+    }));
+    const liens = html.match(/<nav class="acces-rcp"[^>]*>(.*?)<\/nav>/)[1];
+    assert.match(liens, /href="#rcp-6"[^>]*>Pharmacologie</);
+    assert.doesNotMatch(liens, /Posologie|Interactions/);
+    assert.match(html, /<option value="rcp-7" data-numero="5.2">\s+5\.2 Propriétés pharmacocinétiques/);
+  });
+
   // Le document lu sert de titre : « RCP », pas « Documents ».
   it('les onglets de documents portent le libellé court', () => {
     const doc = (type, court, label) => ({ type, anchor: `doc-${type}`, court, label, html: '<p>x</p>' });
@@ -219,6 +249,7 @@ describe('rendu des gabarits', () => {
     // Les touches se lisent au survol : sans souris, rien d'autre ne les dit.
     assert.match(barre, /title="Entrée : occurrence suivante[^"]*Échap : effacer · \/ : chercher un autre médicament"/);
     assert.equal((html.match(/class="filtre-doc"/g) ?? []).length, 1);
+    assert.doesNotMatch(barre, /sommaire-rcp|acces-rcp/);
     // Les concepts du comptoir partent avec le filtre : « sécabilité » cherche aussi « barre de cassure ».
     const concepts = JSON.parse(barre.match(/data-concepts="([^"]*)"/)[1].replaceAll('&quot;', '"'));
     assert.ok(concepts.some((concept) => concept.mots.includes('sécabilité') && concept.formes.includes('barre de cassure')));

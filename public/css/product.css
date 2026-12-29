@@ -864,26 +864,18 @@ details.rubrique {
   scroll-margin-top: calc(var(--barre-h) + var(--nom-h) + var(--signal-h) + var(--sp-2));
 }
 
-/* Le bouton reprend la grille du titre pour garder les numéros alignés. */
-.charniere:has(> .charniere-bascule) {
-  display: block;
+/* Un seul titre collant : celui du texte en cours. */
+.rubrique.chapitre[open] > .rubrique-tete {
+  position: static;
+  box-shadow: none;
 }
 
-.charniere-bascule {
-  display: grid;
-  /* Comme une rubrique de premier niveau : le titre suit le numéro. */
-  grid-template-columns: max-content 1fr;
-  column-gap: 0.45em;
-  align-items: baseline;
-  width: 100%;
-  appearance: none;
-  background: none;
-  border: none;
-  padding: 0;
-  font: inherit;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
+.rubrique.chapitre[open] {
+  padding-bottom: 0;
+}
+
+.chapitre > .rubrique > .rubrique-tete {
+  padding-left: var(--sp-2);
 }
 
 /* Surface de lecture d'un RCP : corps 17 px, interligne 1,75 (WCAG 1.4.8 :
@@ -1534,13 +1526,8 @@ details.rubrique {
 
   /* Le triangle annonce un pli qui n'existe plus sur papier. */
   .rubrique-tete .num::before,
-  .charniere .num::before,
   .bloc-tete .section-titre::before {
     content: none;
-  }
-
-  .charniere-bascule {
-    cursor: auto;
   }
 
   /* Pas de titre seul en bas de page. */
@@ -1666,6 +1653,62 @@ a mark.surligne {
   gap: var(--sp-1);
 }
 
+.barre-champs:has(.sommaire-rcp:not([hidden])) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  max-width: 39rem;
+}
+
+.barre-champs :is(.search-compacte, .acces-rcp) { grid-column: 1 / -1; }
+
+.sommaire-rcp {
+  width: 4.5rem;
+  font: inherit;
+  font-size: var(--fs-sm);
+  color: var(--accent);
+  background: var(--bg-tint);
+  border: 0;
+  cursor: pointer;
+  padding-block: 0.3em;
+}
+
+.acces-rcp:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+  justify-content: space-between;
+  font-size: var(--fs-xs);
+}
+
+.acces-rcp a {
+  color: var(--accent);
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.acces-rcp a:is(:hover, :focus-visible) { text-decoration: underline; }
+
+@media (max-width: 60rem) {
+  .acces-rcp a:nth-child(n+7) { display: none; }
+}
+
+@media (max-width: 52rem) {
+  .acces-rcp:not([hidden]) { display: none; }
+  .filtre-detail { display: none; }
+}
+
+/* La place sous « Accueil » accueille le sommaire sans rétrécir le filtre. */
+@media (max-width: 40rem) {
+  .barre-inner:has(.sommaire-rcp:not([hidden])) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0.35rem;
+  }
+  .barre-champs:has(.sommaire-rcp:not([hidden])) { display: contents; }
+  .barre-champs .search-compacte { grid-column: 2; }
+  .sommaire-rcp { grid-area: 2 / 1; }
+}
+
 .filtre-champ {
   flex: 1 1 12rem;
   min-width: 0;
@@ -1765,8 +1808,7 @@ mark.filtre.filtre-actif {
     position: relative;
   }
 
-  .rubrique-tete .num::before,
-  .charniere .num::before {
+  .rubrique-tete .num::before {
     position: absolute;
     right: 100%;
   }

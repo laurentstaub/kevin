@@ -41,6 +41,9 @@ const RCP = {
   '12': ['Instructions pour la préparation des radiopharmaceutiques'],
 };
 
+// Repère de lecture quand le découpage commence directement par 4.1, 5.1 ou 6.1.
+export const titreChapitre = numero => RCP[numero]?.[0];
+
 /**
  * Rubriques toujours présentes dans un RCP complet : une absence signale un
  * titre raté (contrôle qualité du découpage). Les rubriques facultatives en sont exclues.

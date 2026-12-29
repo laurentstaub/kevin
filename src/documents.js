@@ -1,6 +1,7 @@
 import { sanitizeDocument, safeDocumentUrl } from './sanitize.js';
 import { pageErreurStockee } from './document-bdpm.js';
 import { outline } from './outline.js';
+import { titreChapitre } from './rcp-plan.js';
 import { config } from './config.js';
 
 /**
@@ -122,6 +123,31 @@ export async function getDocuments(pool, cis) {
     .filter((doc) => !seen.has(doc.type) && seen.add(doc.type));
 }
 
+// Le plan de lecture reste distinct de la liste à plat utilisée pour les ancres.
+// Seul un préfixe numérique complet et contigu peut être parent (4.1 ≠ 4.10).
+export function arbreRubriques(rubriques) {
+  const racines = [];
+  const pile = [];
+  for (const rubrique of rubriques) {
+    const numero = rubrique.numero;
+    while (pile.length && !numero.startsWith(pile.at(-1).numero + '.')) pile.pop();
+    if (!pile.length && /^[456]\./.test(numero)) {
+      const chapitre = numero[0];
+      const parent = {
+        id: `chapitre-${rubrique.id}`,
+        numero: chapitre, libelle: titreChapitre(chapitre), profondeur: 1,
+        canonical: true, charniere: true, enfants: [],
+      };
+      racines.push(parent);
+      pile.push(parent);
+    }
+    const noeud = { ...rubrique, enfants: [] };
+    (pile.at(-1)?.enfants ?? racines).push(noeud);
+    pile.push(noeud);
+  }
+  return racines;
+}
+
 /**
  * Greffe les rubriques découpées sur les documents. Sans découpage, le document
  * reste servi d'un bloc.
@@ -168,7 +194,9 @@ export function withSections(documents, parType) {
       ? greffes.filter((doc) => !(doc.type === 'rcp_notice' && doc.rubriques.length === 0))
       : greffes;
 
-  return [...restants, ...derives];
+  return [...restants, ...derives].map(doc => doc.type === 'rcp' && doc.rubriques.length
+    ? { ...doc, arbre: arbreRubriques(doc.rubriques) }
+    : doc);
 }
 
 /** Regroupe par type, dans l'ordre d'affichage voulu. */
