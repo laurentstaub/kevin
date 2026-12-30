@@ -13,7 +13,7 @@ block content
   //- promettait de rester dans les documents, alors qu'une nouvelle saisie
   //- repart de la recherche par nom, comme partout.
   //- Question interprétée : le champ garde la question telle que tapée.
-  +barreSituation(null, etat.question || query)
+  +barreSituation(etat.question || query)
 
   - const moleculeAffichee = comparaison?.affichage || etat.molecule
   main.corps

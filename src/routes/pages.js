@@ -61,7 +61,6 @@ import {
   getClasse,
   getSpecialitesDeClasse,
   getMoleculesDeClasse,
-  getMoleculesPrincipales,
   getPortraitClasse,
   lirePortrait,
   FEUILLE,
@@ -130,21 +129,17 @@ export function pageRoutes(pool) {
     '/',
     wrap(async (req, res) => {
       // Un défaut de classification ne doit pas bloquer la page de recherche.
-      const repli = (quoi) => (err) => {
-        console.error(`[atc] ${quoi} indisponibles :`, err.message);
+      const classes = await getClassesPrincipales(pool).catch((err) => {
+        console.error('[atc] classes principales indisponibles :', err.message);
         return [];
-      };
-      const [classes, molecules] = await Promise.all([
-        getClassesPrincipales(pool).catch(repli('classes principales')),
-        getMoleculesPrincipales(pool).catch(repli('molécules principales')),
-      ]);
+      });
 
       res.render('search_page', {
         etat: lireEtat({}, 'nom'),
         title: titre(lireEtat({}, 'nom')),
         description: DESCRIPTION_ACCUEIL,
         ia: iaActive(),
-        query: '', filter: 'all', results: null, classes, molecules, sansRail: true,
+        query: '', filter: 'all', results: null, classes, sansRail: true,
         colonnes: COLONNES,
         // Entrée vers la frise : version du calendrier et nombre de lignes.
         calendrier: (({ source, vaccins }) => ({ version: source.version, vaccins: vaccins.length }))(lireCalendrier()),

@@ -376,7 +376,7 @@ describe('rendu des gabarits', () => {
       results: { brandMatches: [], activeIngredientMatches: [], total: 0 },
       documents: RECHERCHE_PLEINE,
     });
-    assert.match(html, /Dans les documents/);
+    assert.match(html, /class="filtre filtre-ailleurs"[^>]*>Documents/);
     // URLSearchParams encode l'espace en « + ».
     assert.match(html, /href="\/documents\?q=intervalle\+QT"/);
   });
@@ -397,6 +397,7 @@ describe('rendu des gabarits', () => {
     });
     assert.match(html, /href="\/product\/61234567"/);
     assert.match(html, /solution injectable/);
+    assert.match(html, /2,5<\/a>&nbsp;mg\/ml/);
     assert.doesNotMatch(html, /dosages et formes/);
   });
 
@@ -477,11 +478,15 @@ describe('rendu des gabarits', () => {
     assert.match(html, /href="\/documents\?q=allongement\+QT"/);
   });
 
-  // Mode d'emploi replié : le résumé nomme les cas, la liste donne un exemple de chacun ;
+  // Trois exemples visibles, les autres dans l’aide ;
   // la question seulement avec l'IA.
   it('le mode d’emploi de l’accueil décline nom, textes, interactions, excipients, boîte et question', () => {
     const sans = rendre('search_page', { query: '', filter: 'all', results: null, classes: [] });
-    assert.match(sans, /<details class="notice-site"><summary><span class="notice-titre">Comment utiliser la barre de recherche\u202f\?<\/span><span class="notice-genres"> · un nom, un passage des RCP, une interaction, une alternative, une boîte<\/span>/);
+    assert.match(sans, /<details class="notice-site"><summary>Aide<\/summary>/);
+    const exemples = sans.split('<details class="notice-site">')[0];
+    assert.match(exemples, /href="\/search\?q=amoxicilline">Amoxicilline/);
+    assert.match(exemples, /href="\/documents\?q=allongement\+QT">Allongement QT/);
+    assert.match(exemples, /href="\/interactions\?m=kardegic&amp;m=previscan">Kardégic \+ Préviscan/);
     assert.match(sans, /<dt>Un nom, une molécule<\/dt><dd><a class="notice-essai" href="\/search\?q=amoxicilline">/);
     assert.match(sans, /<dt>Une interaction<\/dt><dd><a class="notice-essai" href="\/interactions\?m=kardegic&amp;m=previscan">/);
     assert.match(sans, /<dt>Une alternative<\/dt><dd><a class="notice-essai" href="\/product\/60234100\?sans=lactose#alternatives">/);
@@ -489,7 +494,7 @@ describe('rendu des gabarits', () => {
     assert.match(sans, /<dt>Une boîte<\/dt><dd><a class="notice-essai" href="\/search\?q=3400935955838">/);
     assert.doesNotMatch(sans, /Lévothyrox|une question/);
     const avec = rendre('search_page', { query: '', filter: 'all', results: null, classes: [], ia: true });
-    assert.match(avec, /, une boîte, une question<\/span>/);
+    assert.match(avec, /Une question à Kevin/);
     assert.match(avec, /<dt>Une question à Kevin<\/dt><dd><a class="notice-essai" href="\/search\?q=couper\+le\+L%C3%A9vothyrox\+%3F">couper le Lévothyrox \?<\/a>/);
   });
 
@@ -571,14 +576,16 @@ describe('rendu des gabarits', () => {
   });
 
   // Accueil : les molécules les plus fournies, sous les classes.
-  it('l’accueil liste les molécules les plus fournies', () => {
+  it('l’accueil garde le calendrier et les classes sans le classement par nombre de spécialités', () => {
     const html = rendre('search_page', {
       query: '', filter: 'all', results: null, sansRail: true,
       classes: [{ code: 'N', label: 'Système nerveux', specialites: 1988 }],
+      calendrier: { version: 'juillet 2026', vaccins: 13 },
       molecules: [{ code: 'N02BF02', label: 'PREGABALINE', specialites: 92 }],
     });
-    assert.match(html, /Top 20 des molécules avec le plus de spécialités/);
-    assert.match(html, /href="\/classe\/N02BF02"/);
+    assert.doesNotMatch(html, /Top 20|N02BF02/);
+    assert.match(html, /href="\/classe\/N"/);
+    assert.match(html, /href="\/vaccins".*Calendrier vaccinal.*13 vaccins/);
   });
 
   // Apparence : choix mémorisé posé avant les styles, bouton caché sans JavaScript.
@@ -614,7 +621,6 @@ describe('rendu des gabarits', () => {
     assert.doesNotMatch(html, /notice-site/);
   });
 
-  // Pas de barre de situation sur cette page : le titre du bandeau est le seul retour.
   it('la page de résultats ramène à l’accueil', () => {
     const html = rendre('search_page', {
       query: 'valsartan',
@@ -622,12 +628,14 @@ describe('rendu des gabarits', () => {
       results: { brandMatches: [], activeIngredientMatches: [], total: 0 },
       documents: RECHERCHE_VIDE,
     });
-    assert.match(html, /<a class="titre-lien" href="\/">Médipile<\/a>/);
+    assert.match(html, /class="retour-maison" href="\/" aria-label="Accueil"/);
+    assert.match(html, /search-compacte.*value="valsartan"/);
+    assert.doesNotMatch(html, /class="accueil"/);
   });
 
   it('mais la page de garde ne se lie pas à elle-même', () => {
     const html = rendre('search_page', { query: '', filter: 'all', results: null, classes: [] });
-    assert.doesNotMatch(html, /titre-lien/);
+    assert.doesNotMatch(html, /retour-maison/);
   });
 
   // Colonnes fixes pour être apprises ; dans « Autres », la notice se distingue du RCP de même numéro.
@@ -931,12 +939,12 @@ describe('page de classe', () => {
     });
     assert.match(html, /Spécialités commercialisées<span class="compte">3</);
     assert.match(html, /Dispositif transdermique<span class="compte">2</);
-    assert.match(html, /href="\/product\/1"[^>]*>12<\/a>.*href="\/product\/2"[^>]*>100<\/a> µg\/h/s);
+    assert.match(html, /href="\/product\/1"[^>]*>12<\/a>.*href="\/product\/2"[^>]*>100<\/a>&nbsp;µg\/h/s);
     assert.match(html, /<span class="marque">Princeps/);
     // Une seule spécialité : un lien aussi ; le nom n'est jamais un lien.
     // Nom propre : capitale initiale, le reste en bas de casse (casse.js).
     assert.match(html, /<span class="specialite-nom">Abstral/);
-    assert.match(html, /href="\/product\/3"[^>]*>100<\/a> µg/);
+    assert.match(html, /href="\/product\/3"[^>]*>100<\/a>&nbsp;µg/);
     assert.match(html, /1 spécialité non commercialisée/);
   });
 

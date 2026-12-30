@@ -7,6 +7,7 @@ mixin dosages(groupeNom, requete)
       if i > 0
         span.sep-point  · 
       - const suite = (requete ? `?q=${encodeURIComponent(requete)}` : '') + (dosage.ancre ? `#${dosage.ancre}` : '')
-      a.dosage-lien(href=`/product/${dosage.id}${suite}` title=specialite(dosage.denomination))= dosage.etiquette
-    if groupeNom.uniteCourte
-      |  #{groupeNom.uniteCourte}
+      span.dose
+        a.dosage-lien(href=`/product/${dosage.id}${suite}` title=specialite(dosage.denomination))= dosage.etiquette
+        if groupeNom.uniteCourte && i === groupeNom.dosages.length - 1
+          | &nbsp;#{groupeNom.uniteCourte}

@@ -9,7 +9,7 @@ block styles
   link(rel="stylesheet", href=`/css/fiche.css?v=${v}`)
 
 block content
-  +barreSituation(fiche.meta.titre || fiche.slug)
+  +barreSituation()
 
   main.corps
     if brouillon

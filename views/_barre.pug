@@ -1,27 +1,15 @@
-//- Barre de situation, toujours collante : garde la recherche à portée au fil
-//- de la lecture. Le champ garde la requête en cours. Sur la fiche, la rubrique
-//- en cours s'affiche à côté du nom collé (product.pug).
-//-
-//- @param {string} titre   ce qu'on est en train de lire, à droite ; vide sur la
-//-                         fiche, où la bande signalétique porte le nom du produit
-//- @param {string} valeur  la requête en cours, s'il y en a une
-//- Contenu du bloc (facultatif) : un outil de la page, posé sous le champ de
-//- recherche, dans la barre collante (le filtre du document sur la fiche).
-mixin barreSituation(titre, valeur, fiche)
+//- La recherche principale conserve la saisie. Le bloc facultatif accueille
+//- le filtre et les raccourcis du document sur la fiche produit.
+mixin barreSituation(valeur)
   header.barre
     .barre-inner
-      if fiche
-        a.retour-maison(href="/" aria-label="Accueil" title="Accueil")
-          svg(viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true")
-            path(d="M3 10 12 3l9 7M5 9v12h5v-7h4v7h5V9")
-      else
-        a.retour(href="/") ← Accueil
+      a.retour-maison(href="/" aria-label="Accueil" title="Accueil")
+        svg(viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true")
+          path(d="M3 10 12 3l9 7M5 9v12h5v-7h4v7h5V9")
       if block
         .barre-champs
           +champRecherche(valeur || '', true)
           block
       else
         +champRecherche(valeur || '', true)
-      if titre
-        span.barre-titre= titre
       +apparence

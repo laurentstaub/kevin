@@ -80,7 +80,7 @@ block content
     }
     if (rcp) parcourir(rcp.arbre || rcp.rubriques, 0)
   if filtrable
-    +barreSituation(null, null, true)
+    +barreSituation()
       form.filtre-doc(role="search" hidden data-concepts=conceptsDocument)
         label.sr-only(for="filtre-doc") Chercher dans ce document
         input.filtre-champ#filtre-doc(
@@ -105,7 +105,7 @@ block content
             if cible
               a(href='#' + cible.id title=cible.numero + ' ' + cible.libelle)= lien[1]
   else
-    +barreSituation(null, null, true)
+    +barreSituation()
 
   //- Identité : fil ATC, dénomination, métadonnées. La dénomination est hors
   //- de l'en-tête pour pouvoir coller sous la barre jusqu'au bas de la page ;

@@ -8,6 +8,10 @@ const list = dropdown?.querySelector('.suggestions-list');
 const loading = document.getElementById('loading');
 
 if (form && input && dropdown && list) {
+  if (input.closest('.accueil-colle') && !location.hash
+    && window.matchMedia('(hover: hover) and (pointer: fine)').matches
+    && document.activeElement === document.body) input.focus({ preventScroll: true });
+
   const MIN_LENGTH = 3;
   let items = [];
   let cursor = -1;
@@ -15,15 +19,19 @@ if (form && input && dropdown && list) {
 
   const show = () => {
     dropdown.hidden = false;
+    input.setAttribute('aria-expanded', 'true');
   };
 
   const hide = () => {
     dropdown.hidden = true;
+    input.setAttribute('aria-expanded', 'false');
     cursor = -1;
     paint();
   };
 
   const paint = () => {
+    if (cursor < 0) input.removeAttribute('aria-activedescendant');
+    else input.setAttribute('aria-activedescendant', list.children[cursor].id);
     [...list.children].forEach((el, i) => {
       el.classList.toggle('selected', i === cursor);
       el.setAttribute('aria-selected', String(i === cursor));
@@ -34,10 +42,14 @@ if (form && input && dropdown && list) {
     list.replaceChildren();
     cursor = -1;
 
-    suggestions.forEach((item) => {
+    const cleNom = item => item.name.trim().toLocaleLowerCase('fr');
+    suggestions.forEach((item, index) => {
       const row = document.createElement('div');
+      row.id = 'suggestion-' + index;
       row.className = 'suggestion-item';
       row.setAttribute('role', 'option');
+      row.setAttribute('aria-selected', 'false');
+      if (item.holder) row.title = item.holder;
 
       const name = document.createElement('div');
       name.className = 'suggestion-name';
@@ -52,7 +64,9 @@ if (form && input && dropdown && list) {
       }
       row.append(name);
 
-      const detail = [item.holder, item.substances].filter(Boolean).join(' · ');
+      const homonyme = suggestions.some(autre => autre !== item && cleNom(autre) === cleNom(item)
+        && autre.holder !== item.holder);
+      const detail = [item.substances, homonyme || item.parallel ? item.holder : null].filter(Boolean).join(' · ');
       if (detail) {
         const sub = document.createElement('div');
         sub.className = 'suggestion-active-ingredients';
@@ -62,7 +76,7 @@ if (form && input && dropdown && list) {
 
       // Une suggestion couvre tout un produit, d'où le nombre de présentations.
       const etendue = [
-        item.presentations > 1 ? `${item.presentations} dosages et formes` : null,
+        item.presentations > 1 ? `${item.presentations} présentations` : null,
         item.variants > 0
           ? `${item.variants} importation${item.variants > 1 ? 's' : ''} parallèle${item.variants > 1 ? 's' : ''}`
           : null,
@@ -87,6 +101,7 @@ if (form && input && dropdown && list) {
     });
 
     show();
+    dropdown.scrollTop = 0;
   };
 
   const fetchSuggestions = async (value) => {
@@ -104,6 +119,7 @@ if (form && input && dropdown && list) {
       if (!res.ok) throw new Error(res.statusText);
 
       const data = await res.json();
+      if (input.value.trim() !== value || document.activeElement !== input) return;
       items = data.suggestions ?? [];
       items.length > 0 ? render(items) : hide();
     } catch (err) {
@@ -123,28 +139,36 @@ if (form && input && dropdown && list) {
 
   const debounced = debounce(fetchSuggestions, 250);
 
-  input.addEventListener('input', (e) => debounced(e.target.value.trim()));
+  input.addEventListener('input', (e) => {
+    hide();
+    debounced(e.target.value.trim());
+  });
 
   input.addEventListener('keydown', (e) => {
     const count = list.children.length;
-    if (count === 0) return;
+    if (dropdown.hidden || count === 0) return;
 
     switch (e.key) {
       case 'ArrowDown':
         e.preventDefault();
         cursor = Math.min(cursor + 1, count - 1);
         paint();
+        list.children[cursor].scrollIntoView({ block: 'nearest' });
         break;
       case 'ArrowUp':
         e.preventDefault();
         cursor = Math.max(cursor - 1, -1);
         paint();
+        list.children[cursor]?.scrollIntoView({ block: 'nearest' });
         break;
       case 'Enter':
         if (cursor >= 0 && items[cursor]) {
           e.preventDefault();
           window.location.href = `/product/${items[cursor].id}`;
         }
+        break;
+      case 'Tab':
+        hide();
         break;
       case 'Escape':
         hide();

@@ -132,6 +132,7 @@ describe('API', { skip }, () => {
       ['la fiche produit', '/product/61111114'],
       ['la page de classe', '/classe/N02'],
       ['l’accueil', '/'],
+      ['les résultats', '/search?q=doliprane'],
       // Même destination depuis les documents : une saisie repart par nom.
       ['la recherche dans les documents', '/documents?q=surdosage'],
     ]) {
@@ -140,6 +141,11 @@ describe('API', { skip }, () => {
 
         assert.match(res.text, /<form class="search-form"[^>]*action="\/search"/);
         assert.match(res.text, /class="search-input"/);
+        if (url !== '/') {
+          assert.match(res.text, /class="retour-maison"/);
+          assert.match(res.text, /search-compacte/);
+          assert.doesNotMatch(res.text, /← Accueil|class="barre-titre"/);
+        }
         // Requis par public/js/search.js, sinon l'autocomplétion échoue en silence.
         assert.match(res.text, /id="suggestions"/);
         assert.match(res.text, /id="loading"/);
@@ -201,7 +207,7 @@ describe('API', { skip }, () => {
 
     it('propose les grandes classes sur la page d’accueil', async () => {
       const res = await request(app).get('/').expect(200);
-      assert.match(res.text, /Parcourir par classe thérapeutique/);
+      assert.match(res.text, /Classes thérapeutiques/);
       assert.match(res.text, /href="\/classe\/N"/);
       assert.match(res.text, /Système nerveux/);
     });

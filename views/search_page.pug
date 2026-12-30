@@ -1,5 +1,6 @@
 extends layout.pug
 include _recherche.pug
+include _barre.pug
 include _resultats-documents.pug
 include _dosages.pug
 include _correction.pug
@@ -21,10 +22,10 @@ mixin produit(result)
             span.marque Importation parallèle
           if result.commercialise === false
             span.marque Non commercialisé
+          if result.active_ingredients
+            span.resultat-dci= dci(result.active_ingredients)
         if result.titulaires
           span.specialite-labo= result.titulaires
-      if result.active_ingredients
-        span.resultat-dci= dci(result.active_ingredients)
       each groupeForme in result.formes || []
         each groupeNom in groupeForme.noms
           .resultat-forme
@@ -32,36 +33,27 @@ mixin produit(result)
             +dosages(groupeNom)
 
 block content
-  //- Bandeau en deux temps : le titre défile, le champ reste collé en haut
-  //- comme la barre des autres pages. Deux blocs frères : collé, le second
-  //- ne serait pas retenu par un parent qui défile.
-  header.accueil
-    .accueil-inner
-      +apparence
-      //- Le titre sert de retour à l'accueil (pas de barre de situation ici),
-      //- sauf sur la page nue, où il reste du texte.
-      h1.titre-site
-        if results
-          a.titre-lien(href="/") Médipile
-        else
-          | Médipile
-      p.accueil-champ Base de données publique des médicaments
-  .accueil-colle
-    .accueil-inner
-      +champRecherche(query, false)
+  - const accueil = !query && !results
+  if accueil
+    header.accueil
+      .accueil-inner
+        h1.titre-site Médipile
+        p.accueil-champ Base de données publique des médicaments
+        +apparence
+    .accueil-colle
+      .accueil-inner
+        +champRecherche(query, false)
+  else
+    +barreSituation(query)
 
-      //- Mode d'emploi de la barre, replié : sa ligne de résumé nomme ce que le
-      //- champ sait chercher et que son libellé ne dit pas ; déplié, une ligne
-      //- par cas, avec un exemple cliquable, présenté comme une saisie, et une
-      //- phrase. La question n'est proposée qu'avec l'IA, sans qui elle reste
-      //- sans réponse.
-      if !results
-        - const genres = ['un passage des RCP', 'une interaction', 'une alternative', 'une boîte']
-        - if (ia) genres.push('une question')
+  main.recherche(class=accueil ? 'depart' : 'resultats')
+    if accueil
+      .exemples
+        a(href=lien({ mode: 'nom', requete: 'amoxicilline' })) Amoxicilline
+        a(href=lien({ mode: 'documents', requete: 'allongement QT' })) Allongement QT
+        a(href="/interactions?m=kardegic&m=previscan") Kardégic + Préviscan
         details.notice-site
-          summary
-            span.notice-titre Comment utiliser la barre de recherche ?
-            span.notice-genres= ` · un nom, ${genres.join(', ')}`
+          summary Aide
           dl.notice-liste
             dt Un nom, une molécule
             dd
@@ -91,31 +83,23 @@ block content
                 a.notice-essai(href=lien({ mode: 'nom', requete: 'couper le Lévothyrox ?' })) couper le Lévothyrox ?
                 span.notice-explication en langage courant : Kevin, l'IA, la traduit en recherche ; la réponse est citée des RCP
 
-  .recherche
     if etat
       +correction(etat.corrige, query)
     if notice
       p.notice= notice
 
-    //- Calendrier vaccinal : même présentation qu'une classe, une seule ligne.
-    if !results && calendrier
-      nav.classes(aria-label="Calendrier vaccinal")
-        h2.classes-titre
-          | Calendrier vaccinal
-          span.classes-unite= `Version de ${calendrier.version}`
-        ul.classes-liste
-          li
-            a.classe-lien(href="/vaccins")
-              span.classe-code J07
-              span.classe-label De la naissance à 85 ans et plus : obligations et recommandations
-              span.classe-compte= `${calendrier.vaccins} vaccins`
+    if accueil && calendrier
+      a.calendrier-accueil(href="/vaccins")
+        span Calendrier vaccinal
+        span.version= calendrier.version
+        span.compte= `${calendrier.vaccins} vaccins`
 
     //- Entrée par classe ATC, pour qui ne cherche pas un nom.
-    if !results && classes && classes.length > 0
+    if accueil && classes && classes.length > 0
       nav.classes(aria-label="Parcourir par classe thérapeutique")
         h2.classes-titre
-          | Parcourir par classe thérapeutique
-          span.classes-unite Spécialités commercialisées
+          | Classes thérapeutiques
+          span.classes-unite(title="Spécialités commercialisées") Spécialités
         ul.classes-liste
           each classe in classes
             li
@@ -124,31 +108,16 @@ block content
                 span.classe-label= phrase(classe.label)
                 span.classe-compte= classe.specialites.toLocaleString('fr-FR')
 
-    //- Les vingt molécules les plus fournies, toutes classes confondues ; les
-    //- autres se trouvent par les classes.
-    if !results && molecules && molecules.length > 0
-      nav.classes.classes-molecules(aria-label="Top 20 des molécules avec le plus de spécialités")
-        h2.classes-titre
-          | Top 20 des molécules avec le plus de spécialités
-          span.classes-unite Spécialités commercialisées
-        ul.classes-liste
-          each molecule in molecules
-            li
-              a.classe-lien(href=`/classe/${molecule.code}`)
-                span.classe-code= molecule.code
-                span.classe-label= dci(molecule.label)
-                span.classe-compte= molecule.specialites.toLocaleString('fr-FR')
-
     #results
       if results
         //- Filtres au-dessus de la liste qu'ils pilotent.
         nav.filtres(aria-label="Filtrer les résultats")
-          a.filtre(class=(filter === 'all' ? 'actif' : ''), href=lien(etat, { filtre: 'all' })) Tous
-          a.filtre(class=(filter === 'specialty' ? 'actif' : ''), href=lien(etat, { filtre: 'specialty' })) Dénomination
-          a.filtre(class=(filter === 'active' ? 'actif' : ''), href=lien(etat, { filtre: 'active' })) Principe actif
+          a.filtre(aria-current=filter === 'all' ? 'page' : null class=(filter === 'all' ? 'actif' : ''), href=lien(etat, { filtre: 'all' })) Tous
+          a.filtre(aria-current=filter === 'specialty' ? 'page' : null class=(filter === 'specialty' ? 'actif' : ''), href=lien(etat, { filtre: 'specialty' })) Dénomination
+          a.filtre(aria-current=filter === 'active' ? 'page' : null class=(filter === 'active' ? 'actif' : ''), href=lien(etat, { filtre: 'active' })) Principe actif
           //- Recherche plein texte : autre page (ses propres filtres), mais annoncée ici.
           a.filtre.filtre-ailleurs(href=lien(etat, { mode: 'documents' }))
-            | Dans les documents
+            | Documents
             if documents && documents.total > 0
               span.filtre-compte #{documents.total.toLocaleString('fr-FR')}
 
@@ -158,7 +127,7 @@ block content
           if results.dci
             section.groupe
               h2.groupe-titre
-                | Médicaments contenant #{results.substance || query}
+                | Médicaments contenant #{dci(results.substance || query)}
                 span.compte #{results.produits.length}
               ul.liste
                 each result in results.produits
@@ -190,7 +159,7 @@ block content
         if documents && documents.resultats.length > 0
           section.groupe
             h2.groupe-titre
-              | Dans les documents
+              | Documents
               span.compte #{documents.total.toLocaleString('fr-FR')}
             +resultatsDocuments(documents, query, true, colonnes, null, etat, lien)
 

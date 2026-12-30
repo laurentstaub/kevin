@@ -15,108 +15,77 @@
 /* La hauteur est sur la ligne elle-même, pas sur la barre : le contenu
    s'y centre au lieu de rester collé en haut d'une barre plus haute que lui. */
 .barre-inner {
-  max-width: var(--colonne);
   margin: 0 auto;
   /* Une ligne ; pas --barre-h, mesurée sur cette ligne même. */
   min-height: var(--barre-ligne);
-  padding: var(--sp-1) var(--sp-4);
+  padding-block: var(--sp-1);
   display: flex;
   align-items: center;
   gap: var(--sp-2);
 }
 
-/* Nom du produit, en retrait ; cède la place au champ de recherche. */
-.barre-titre {
-  flex: 0 1 auto;
-  min-width: 0;
-  margin-left: auto;
-  font-size: var(--fs-xs);
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* ---------- Bandeau d'accueil ---------- */
-
-/* Même teinte claire que la barre des autres pages : un seul vert de fond
-   sur tout le site. Le titre (.accueil) défile ; le champ (.accueil-colle)
-   reste collé en haut, comme la barre des autres pages. */
-.accueil {
+/* Accueil : seul le champ reste à portée pendant le défilement. */
+.accueil, .accueil-colle {
   background: var(--bg-tint);
-  /* Marge basse en padding : une marge fuirait hors du bloc et laisserait
-     une bande de fond de page entre le titre et le champ. */
-  padding: var(--sp-8) var(--sp-3) var(--sp-2);
+  padding-inline: var(--bord-page);
 }
+
+.accueil { padding-top: var(--sp-2); }
+.accueil-inner { max-width: var(--colonne); margin: 0 auto; }
+
+.accueil .accueil-inner {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-1);
+  position: relative;
+}
+
+.accueil .titre-site { font-size: var(--fs-lg); }
+.accueil-champ { font-size: var(--fs-sm); color: var(--muted); margin: 0; }
 
 .accueil-colle {
   position: sticky;
   top: 0;
   z-index: 20;
-  background: var(--bg-tint);
+  padding-block: var(--sp-1) var(--sp-2);
   border-bottom: var(--rule-width) solid var(--rule);
-  padding: var(--sp-2) var(--sp-3) var(--sp-3);
 }
 
-.accueil-inner {
-  max-width: var(--colonne);
-  margin: 0 auto;
-}
+.accueil-colle .search-input { padding: 0.75em; }
+.accueil-colle .input-wrapper { border-radius: var(--radius-control); }
 
-.accueil .titre-site {
-  color: var(--ink);
-}
-
-/* Titre du site : pas de soulignement au repos. */
-.titre-lien {
-  color: inherit;
-  text-decoration: none;
-}
-
-.titre-lien:hover {
-  text-decoration: underline;
-  text-underline-offset: 4px;
-  text-decoration-thickness: 2px;
-  text-decoration-color: var(--accent-soft);
-}
-
-.accueil-champ {
+.recherche.depart, .recherche.resultats { padding-top: 0; }
+.exemples, .calendrier-accueil {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  padding-block: var(--sp-1);
+  border-bottom: var(--rule-width) solid var(--rule);
   font-size: var(--fs-sm);
-  color: var(--muted);
-  margin: var(--sp-1) 0 0;
-  max-width: var(--measure);
 }
-
-/* Mode d'emploi de la barre, sous le champ. Repliée, une simple ligne qui
-   nomme ce que la barre sait chercher ; dépliée, une boîte posée sur un gris
-   léger, sans filet, une ligne par cas : l'exemple présenté comme une saisie
-   (champ blanc, coins ronds) qu'on peut cliquer, puis une phrase. */
-.notice-site {
-  font-size: var(--fs-sm);
-  color: var(--muted);
-  margin: var(--sp-2) 0 0;
-  padding: 0.6rem var(--sp-2);
-  border-radius: var(--radius-surface);
-}
-
-/* Gris translucide : l'encre à 5 %, juste pour poser la boîte, clair ou sombre. */
-.notice-site[open] { background: color-mix(in srgb, var(--ink) 5%, transparent); }
-
-.notice-site > summary {
-  cursor: pointer;
-  list-style: none;
-}
-
+.exemples { flex-wrap: wrap; row-gap: var(--sp-1); }
+.exemples > a { white-space: nowrap; }
+.notice-site { margin-left: auto; }
+.notice-site > summary { cursor: pointer; list-style: none; color: var(--muted); }
 .notice-site > summary::-webkit-details-marker { display: none; }
-.notice-site > summary:hover .notice-titre { color: var(--accent); }
+.notice-site > summary:hover { color: var(--accent); }
+.notice-site[open] { flex-basis: 100%; }
+.exemples:has(.notice-site[open]) > a { display: none; }
+.calendrier-accueil { color: var(--muted); text-decoration: none; }
+.calendrier-accueil > :first-child { color: var(--lien); text-decoration: underline; text-underline-offset: 3px; }
+.calendrier-accueil .compte { margin-left: auto; white-space: nowrap; }
+.calendrier-accueil .version { font-size: var(--fs-xs); }
+.depart .classes { margin-top: var(--sp-2); }
+.depart .classe-lien { grid-template-columns: 1.5rem minmax(0, 1fr) max-content; padding-right: 0; gap: var(--sp-1); }
 
-.notice-titre {
-  color: var(--ink);
-  font-weight: 500;
+@media (max-width: 40rem) {
+  .accueil .accueil-inner { flex-direction: column; gap: 0; }
+  .accueil-champ, .exemples { font-size: var(--fs-xs); }
+  .exemples { column-gap: var(--sp-1); }
+  .depart .classes-titre { gap: var(--sp-1); }
+  .calendrier-accueil { gap: var(--sp-1); font-size: var(--fs-xs); }
+  .accueil-colle .search-button { padding-inline: var(--sp-1); }
 }
-
-/* Ouverte, la liste dit la même chose : le résumé se réduit à son titre. */
-.notice-site[open] .notice-genres { display: none; }
 
 /* Trois colonnes alignées : le cas, l'exemple, la phrase. */
 .notice-liste {
@@ -173,31 +142,11 @@
   .notice-essai { justify-self: start; }
 }
 
-.accueil .input-wrapper {
-  background: var(--bg);
-}
-
-/* Pas d'en-tête à ménager : la colonne reprend sous l'aplat. */
-.recherche {
-  max-width: var(--colonne);
+.recherche, .corps {
   margin: 0 auto;
-  padding: var(--sp-4) var(--sp-3) var(--sp-8);
+  padding-bottom: var(--sp-8);
 }
-
-/* Colonne de lecture : `.recherche` pour l'accueil, `.corps` pour la fiche et
-   la recherche plein texte. Définie ici : product.css n'est pas chargé partout. */
-.corps {
-  max-width: var(--colonne);
-  margin: 0 auto;
-  padding: 0 var(--sp-4) var(--sp-8);
-}
-
-@media (max-width: 52rem) {
-  .corps {
-    padding-left: var(--sp-2);
-    padding-right: var(--sp-2);
-  }
-}
+.recherche { padding-top: var(--sp-4); }
 
 .recherche > .classes:first-child,
 .recherche > #results:first-child {
@@ -368,25 +317,8 @@ ol.references li:target { background: var(--accent-pale); }
   font-size: var(--fs-xs);
 }
 
-.retour {
-  font-size: var(--fs-xs);
-  color: var(--muted);
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.retour:hover {
-  color: var(--accent);
-  text-decoration: underline;
-}
-
-/* Bouton de thème : toujours au même endroit, en haut à droite de la fenêtre,
-   au-dessus de la barre collante ; révélé par theme.js. Fond de la barre,
-   pour rester lisible quand il passe sur du texte au défilement. */
 .theme {
-  position: fixed;
-  top: 1.05rem;
-  right: var(--sp-3);
+  position: absolute;
   z-index: 30;
   font: inherit;
   font-size: var(--fs-xs);
@@ -401,56 +333,37 @@ ol.references li:target { background: var(--accent-pale); }
 
 .theme:hover { color: var(--ink); border-color: var(--ink); }
 
-/* Écran étroit : la ligne de la barre s'arrête avant le bouton, qui sur
-   téléphone ne garde que son picto. Après la règle 52rem de .barre-inner,
-   qui remettait le rembourrage à zéro et laissait le bouton couvrir le champ. */
-@media (max-width: 60rem) {
-  .barre-inner { padding-right: 7rem; }
-}
-
-/* ---------- Suggestions ---------- */
-
-/* Seule surface flottante du site : arrondie, ombre courte. */
+/* Suggestions : une ligne par produit lorsque la place le permet. */
 .suggestions {
   position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  right: 0;
+  inset: calc(100% + 4px) 0 auto;
   z-index: 10;
   background: var(--bg);
   border: var(--rule-width) solid var(--rule-medium);
-  border-radius: var(--radius-surface);
-  box-shadow: 0 6px 20px rgb(18 59 34 / 12%);
-  max-height: 22rem;
+  border-radius: var(--radius-control);
+  max-height: min(24rem, 55dvh);
   overflow: hidden auto;
 }
-
-.suggestions[hidden] {
-  display: none;
-}
-
+.suggestions[hidden] { display: none; }
 .suggestion-item {
-  padding: var(--sp-1) var(--sp-2);
-  cursor: pointer;
-  border-bottom: var(--rule-width) solid var(--rule);
-}
-
-.suggestion-item:last-child {
-  border-bottom: none;
-}
-
-.suggestion-item:hover,
-.suggestion-item.selected {
-  background: var(--bg-alt);
-}
-
-.suggestion-name {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 8rem;
+  gap: 0 var(--sp-1);
+  padding: var(--sp-1) 0.75rem;
+  align-items: baseline;
   font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+  cursor: pointer;
 }
-
-.suggestion-active-ingredients {
-  font-size: var(--fs-xs);
-  color: var(--muted);
+.suggestion-item + .suggestion-item { border-top: var(--rule-width) solid var(--rule); }
+.suggestion-item:hover, .suggestion-item.selected { background: var(--accent-pale); }
+.suggestion-name { font-weight: 600; }
+.suggestion-active-ingredients, .suggestion-variantes { font-size: var(--fs-xs); color: var(--muted); }
+.suggestion-variantes { grid-column: 3; text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 40rem) {
+  .suggestion-item { grid-template-columns: minmax(0, 1fr) minmax(0, 35%); }
+  .suggestion-active-ingredients { grid-column: 1; }
+  .suggestion-variantes { grid-column: 2; grid-row: 1 / span 2; }
 }
 
 /* ---------- États ---------- */
@@ -468,33 +381,30 @@ ol.references li:target { background: var(--accent-pale); }
 
 .filtres {
   display: flex;
-  flex-wrap: wrap;
-  row-gap: var(--sp-1);
   gap: var(--sp-3);
-  margin: var(--sp-6) 0 0;
-  padding-bottom: var(--sp-1);
+  overflow-x: auto;
+  scrollbar-width: thin;
   border-bottom: var(--rule-width) solid var(--rule);
 }
-
-/* Libellé insécable : c'est la rangée qui passe à la ligne. */
 .filtre {
   white-space: nowrap;
   font-size: var(--fs-sm);
+  font-weight: 600;
   color: var(--muted);
   text-decoration: none;
-  padding-bottom: var(--sp-1);
-  margin-bottom: calc(-1 * var(--sp-1) - 1px);
+  padding-block: 0.7em;
   border-bottom: 2px solid transparent;
 }
-
-.filtre:hover {
-  color: var(--ink);
-  text-decoration: underline;
+.filtre:hover { color: var(--ink); }
+.filtre:focus-visible { outline-offset: -2px; }
+.filtre.actif { color: var(--accent); border-bottom-color: currentColor; }
+@media (max-width: 40rem) {
+  .filtres { gap: 0.8rem; }
+  .filtre { font-size: var(--fs-xs); }
 }
-
-.filtre.actif {
-  color: var(--ink);
-  border-bottom-color: var(--accent);
+@media (max-width: 24rem) {
+  .filtres { gap: var(--sp-1); }
+  .filtres .filtre-compte { display: none; }
 }
 
 /* Encart sur la substitution des biosimilaires. */
@@ -796,14 +706,40 @@ a.resultat:hover .resultat-nom { text-decoration-thickness: calc(var(--trait) + 
 }
 
 /* Résultat de recherche : pas de lien global, les dosages sont les liens. */
-.resultat-produit .specialite-ligne { padding: 0; }
-.resultat-produit .specialite-nom { font-size: var(--fs-base); }
-.resultat-forme {
-  margin-top: 0.25em;
+.resultats .groupe { margin-top: var(--sp-2); }
+.resultats .groupe-titre {
+  gap: var(--sp-1);
+  text-transform: none;
+  letter-spacing: normal;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  border-color: var(--rule-medium);
+}
+.resultat-produit { padding-block: 0.65rem; overflow-wrap: anywhere; }
+.resultat-produit .specialite-ligne { padding: 0 0 0.2em; }
+.resultat-produit .specialite-nom { font-size: var(--fs-base); font-weight: 600; }
+.resultat-produit .resultat-dci {
+  display: inline;
+  font-weight: 400;
   font-size: var(--fs-sm);
 }
-.resultat-forme .specialite-dosages { margin-left: 0.4em; }
+.resultat-produit .resultat-dci::before { content: ' · '; color: var(--faint); }
+.resultat-forme {
+  display: grid;
+  grid-template-columns: 17rem minmax(0, 1fr);
+  column-gap: var(--sp-2);
+  font-size: var(--fs-sm);
+  line-height: 1.65;
+}
+.resultat-forme .specialite-dosages { margin-left: 0; }
 .resultat-forme-nom { color: var(--muted); }
+@media (max-width: 40rem) {
+  .resultat-forme { grid-template-columns: 45% minmax(0, 1fr); column-gap: var(--sp-1); line-height: 1.45; padding-block: 0.22rem; }
+  .resultat-forme .dose { display: inline-block; max-width: 100%; }
+  .resultat-forme .dosage-lien { white-space: normal; }
+  .resultat-forme .specialite-dosages { display: flex; flex-wrap: wrap; column-gap: 0.6em; }
+  .resultat-forme .sep-point { display: none; }
+}
 
 /* Précision sur la ligne, en retrait. */
 .resultat-etendue {
@@ -814,37 +750,8 @@ a.resultat:hover .resultat-nom { text-decoration-thickness: calc(var(--trait) + 
   font-variant-numeric: tabular-nums;
 }
 
-@media (max-width: 52rem) {
-  .barre-inner {
-    padding: var(--sp-1) var(--sp-2);
-  }
-
-  /* Écran étroit : la dénomination, répétée plus bas, cède la place au champ. */
-  .barre-titre {
-    display: none;
-  }
-}
-
 @media (max-width: 40rem) {
-  .accueil {
-    padding: var(--sp-4) var(--sp-2) var(--sp-2);
-  }
-
-  .accueil-colle {
-    padding: var(--sp-2) var(--sp-2) var(--sp-2);
-  }
-
-  .recherche {
-    padding: var(--sp-4) var(--sp-2) var(--sp-6);
-  }
-
-  .titre-site {
-    font-size: var(--fs-lg);
-  }
-
-  .filtres {
-    gap: var(--sp-2);
-  }
+  .titre-site { font-size: var(--fs-lg); }
 }
 
 /* ---------- Importation parallèle ---------- */
@@ -864,11 +771,6 @@ a.resultat:hover .resultat-nom { text-decoration-thickness: calc(var(--trait) + 
   color: var(--muted);
   vertical-align: 0.15em;
   white-space: nowrap;
-}
-
-.suggestion-variantes {
-  font-size: var(--fs-xs);
-  color: var(--faint);
 }
 
 /* ---------- Rail de navigation ---------- */
@@ -899,13 +801,6 @@ a.resultat:hover .resultat-nom { text-decoration-thickness: calc(var(--trait) + 
   .barre {
     margin-left: calc(-1 * var(--rail-l));
     padding-left: var(--rail-l);
-  }
-
-  /* Bandeau centré sur la fenêtre entière, pas sur l'espace restant. */
-  .accueil,
-  .accueil-colle {
-    margin-left: calc(-1 * var(--rail-l));
-    padding-left: var(--sp-3);
   }
 
   .rail {
@@ -1525,12 +1420,6 @@ a.point:focus-visible {
   margin: var(--sp-1) 0 0;
 }
 
-/* Onglet qui quitte la page, signalé par une flèche. */
-.filtre-ailleurs::after {
-  content: " →";
-  color: var(--muted);
-}
-
 /* Numéro avant le nom, pour relier onglets et puces des résultats. */
 .filtre-num {
   color: var(--faint);
@@ -1630,25 +1519,77 @@ details[open] > .molecules-plus::before,
   .trouvaille-details > summary::before { transition: none; }
 }
 
-/* Rembourrage pour le bouton de thème, en fin de feuille : l'emporte sur la
-   règle 52rem de .barre-inner. */
-@media (max-width: 60rem) {
-  .barre-inner,
-  .accueil-colle { padding-right: 7rem; }
+/* Même largeur utile pour la recherche, l'identité, la bande et le document. */
+:root { --bord-page: var(--sp-4); }
+
+.barre-inner, .corps, .recherche, .pied {
+  max-width: calc(var(--colonne) + 2 * var(--bord-page));
+  padding-inline: var(--bord-page);
 }
 
-@media (max-width: 40rem) {
-  .barre-inner,
-  .accueil-colle { padding-right: 3.25rem; }
-  .theme { right: var(--sp-2); }
-  .theme-libelle { display: none; }
+.barre-inner { position: relative; }
+.barre-inner > .search-compacte { max-width: none; }
+.barre-inner .search-input { line-height: 1.4; }
+
+.retour-maison, .barre-inner .theme {
+  position: absolute;
+  top: var(--sp-1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3em;
+  min-width: 2rem;
+  min-height: 2rem;
+  color: var(--muted);
+}
+
+.retour-maison { right: 100%; }
+.retour-maison:hover { color: var(--accent); }
+.barre-inner .theme { right: auto; left: 100%; border: 0; padding: 0; }
+.barre-inner .theme > :first-child { font-size: 1rem; }
+.barre-inner .theme[hidden] { display: none; }
+
+@media (max-width: 60rem) {
+  .barre-inner .theme-libelle { display: none; }
+  .barre-inner .theme { font-size: var(--fs-base); }
+}
+
+@media (max-width: 56rem) {
+  .retour-maison { left: 0; right: auto; }
+  .barre-inner .theme { left: auto; right: 0; }
+}
+
+@media (max-width: 52rem) {
+  :root { --bord-page: var(--sp-2); }
+  .barre-inner .search-compacte { margin-inline: var(--sp-3); min-width: 0; }
+  .retour-maison { left: 0.25rem; }
+  .barre-inner .theme { right: 0.25rem; }
+  .barre-inner .search-button { padding-inline: var(--sp-1); }
+}
+
+/* Le thème de l’accueil est à hauteur du nom, sans réduire le champ. */
+.accueil .theme {
+  top: 0;
+  right: 0;
+  border: 0;
+  padding: 0.4em;
+}
+@media (min-width: 60.01rem) {
+  .accueil .theme { right: auto; left: calc(100% + var(--bord-page)); }
+}
+@media (max-width: 60rem) {
+  .accueil .theme-libelle { display: none; }
+  .accueil .theme { font-size: var(--fs-base); }
+}
+@media (min-width: 75rem) and (max-width: 80rem) {
+  body:has(> .rail) .barre-inner .theme { left: auto; right: 0; }
+  body:has(> .rail) .theme-libelle { display: none; }
 }
 
 /* Pied de page : une ligne, qui est derrière le site et où écrire. */
 .pied {
-  max-width: var(--colonne);
   margin: var(--sp-6) auto 0;
-  padding: var(--sp-2) var(--sp-3) var(--sp-4);
+  padding-block: var(--sp-2) var(--sp-4);
   border-top: var(--rule-width) solid var(--rule);
   font-size: var(--fs-xs);
   color: var(--faint);

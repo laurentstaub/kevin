@@ -1,53 +1,6 @@
 /* Fiche produit : bandeau d'identité pleine largeur, sur l'axe unique de la page.
  * Ni carte ni encadré : filets et blanc portent la hiérarchie. */
 
-/* Même largeur utile pour la recherche, l'identité, la bande et le document. */
-:root { --bord-fiche: var(--sp-4); }
-
-.barre-inner, .signaletique-inner, .corps {
-  max-width: calc(var(--colonne) + 2 * var(--bord-fiche));
-  padding-inline: var(--bord-fiche);
-}
-
-.barre-inner { position: relative; }
-.barre-inner > .search-compacte { max-width: none; }
-.barre-inner .search-input, .barre-inner .filtre-champ { line-height: 1.4; }
-
-.retour-maison, .barre-inner .theme {
-  position: absolute;
-  top: var(--sp-1);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.3em;
-  min-width: 2rem;
-  min-height: 2rem;
-  color: var(--muted);
-}
-
-.retour-maison { right: 100%; }
-.retour-maison:hover { color: var(--accent); }
-.barre-inner .theme { right: auto; left: 100%; border: 0; padding: 0; }
-.barre-inner .theme > :first-child { font-size: 1rem; }
-.barre-inner .theme[hidden] { display: none; }
-
-@media (max-width: 60rem) {
-  .barre-inner .theme-libelle { display: none; }
-  .barre-inner .theme { font-size: var(--fs-base); }
-}
-
-@media (max-width: 56rem) {
-  .retour-maison { left: 0; right: auto; }
-  .barre-inner .theme { left: auto; right: 0; }
-}
-
-@media (max-width: 52rem) {
-  :root { --bord-fiche: var(--sp-2); }
-  .barre-inner .search-compacte { margin-inline: var(--sp-3); min-width: 0; }
-  .retour-maison { left: 0.25rem; }
-  .barre-inner .theme { right: 0.25rem; }
-}
-
 /* Bandeau d'identité blanc : la teinte est réservée à l'habillage (barre, rail).
    En deux parts, le fil ATC au-dessus et les métadonnées au-dessous de la
    dénomination, qui colle entre les deux. */
@@ -193,6 +146,8 @@
 }
 
 .signaletique-inner {
+  max-width: calc(var(--colonne) + 2 * var(--bord-page));
+  padding-inline: var(--bord-page);
   margin: 0 auto;
   min-height: 2.5rem;
   padding-block: 0.35rem;
@@ -1696,6 +1651,7 @@ a mark.surligne {
 }
 
 .filtre-champ {
+  line-height: 1.4;
   flex: 1 1 12rem;
   min-width: 0;
   font: inherit;
