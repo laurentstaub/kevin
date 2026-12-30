@@ -893,6 +893,13 @@ describe('page de classe', () => {
     portrait: [], chapeau: null, ...extra,
   });
 
+  it('attribue les compléments ATC à la version chargée uniquement', () => {
+    assert.doesNotMatch(page(), /source-atc/);
+    const html = page({ classe: { ...CLASSE, edition: { version: '2026-02', revision: 5 } } });
+    assert.match(html, /terminologie-atc\/_history\/5">ANS 2026-02/);
+    assert.match(html, /OMS, traduction ANSM/);
+  });
+
   it('remplace le rail par les classes repliées et ne répète pas un code sans libellé', () => {
     const html = page({
       classes: [{ code: 'N', label: 'Système nerveux' }],

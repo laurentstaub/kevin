@@ -257,10 +257,22 @@ aucune table permanente. Pour lancer les traitements en écriture, utiliser
   par `INCIDENT_SCRAPER`) lit les deux dernières années de
   [Medic’AM](https://www.assurance-maladie.ameli.fr/etudes-et-donnees/medicaments-classe-atc-medicam).
   À défaut, un code complet et unique déclaré en tête du RCP 5.1 est
-  enregistré avec la source `rcp_5.1`. Une classe non libellée garde son
-  code. Aucun code existant n’est remplacé. Un code confirmé à l’identique
+  enregistré avec la source `rcp_5.1`. Aucun code existant n’est remplacé. Un code confirmé à l’identique
   par Medic’AM prend la source `medicam`. Les divergences détectées parmi
   les candidats sont consignées dans `.cache/medicam/bilan-*.json`.
+- Les libellés manquants proviennent du [référentiel ATC de l’ANS](https://smt.esante.gouv.fr/terminologie-atc/)
+  (OMS, traduction ANSM, [CC BY-ND 3.0 IGO](https://creativecommons.org/licenses/by-nd/3.0/igo/)).
+  La maintenance du lundi télécharge une seule réponse FHIR pour les deux bases.
+  Elle contrôle la version et la révision, puis reprend le champ français
+  `display` sans modification si le code est actif, le niveau et le parent
+  concordent et le libellé en base est vide ou identique au code. Les codes
+  sans correspondance restent en attente. Un changement d’édition ne remplace
+  aucun nom renseigné. La table `ref.atc_ans` enregistre chaque nouvelle
+  édition ou correction, avec les anciens et nouveaux libellés. Les pages
+  ATC indiquent la dernière édition utilisée.
+  Pour simuler uniquement les libellés sans charger Medic’AM, lancer
+  `npm run actualiser-atc -- --libelles`. Ajouter `--appliquer` pour écrire
+  et éventuellement `--attendus N` pour annuler si le décompte diffère.
 - Chaque base est contrôlée à la fin. Les étapes sont indépendantes.
   En cas d’interruption, relire les erreurs et relancer la simulation.
   Les alertes biosimilaires restent à vérifier séparément.

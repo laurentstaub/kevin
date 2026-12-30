@@ -185,5 +185,16 @@ block content
             summary.molecules-plus #{nRetirees.toLocaleString('fr-FR')} spécialité#{nRetirees > 1 ? 's' : ''} non commercialisée#{nRetirees > 1 ? 's' : ''}
             +formes(retirees)
 
+    if classe.edition
+      p.source-atc
+        | Libellés ATC complétés avec le référentiel
+        |
+        a(href=`https://smt.esante.gouv.fr/fhir/CodeSystem/terminologie-atc/_history/${classe.edition.revision}`) ANS #{classe.edition.version}
+        |  · OMS, traduction ANSM ·
+        |
+        a(href="https://creativecommons.org/licenses/by-nd/3.0/igo/") CC BY-ND 3.0 IGO
+        br
+        | Rattachements des spécialités · Assurance Maladie et RCP § 5.1
+
 block scripts
   script(src=`/js/search.js?v=${v}` defer)

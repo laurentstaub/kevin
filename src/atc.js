@@ -1,3 +1,4 @@
+import { derniereEditionAtc } from './atc-ans.js';
 import { importSql } from './groupes.js';
 import { nomsBiosimilaires } from './biosimilaires.js';
 
@@ -133,6 +134,7 @@ export async function getClasse(pool, code) {
 
   return {
     ...classe,
+    edition: await derniereEditionAtc(pool),
     chaine,
     specialites: compte[0]?.specialites ?? 0,
     enfants,

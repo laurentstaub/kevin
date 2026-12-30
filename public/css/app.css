@@ -167,6 +167,7 @@
 .page-atc { padding-top: var(--sp-2); }
 .page-atc .recherche-tete { margin-bottom: var(--sp-2); }
 .page-atc .classes { margin-top: var(--sp-3); }
+.source-atc { margin-top: var(--sp-3); font-size: var(--fs-xs); color: var(--faint); }
 .atc-incomplet { margin: 0; color: var(--faint); font-size: var(--fs-xs); }
 .classe-lien:has(.classe-label:empty) .classe-code { color: var(--accent); text-decoration: underline; }
 .menu-classes { font-size: var(--fs-sm); }

@@ -6,6 +6,7 @@ import { createApp } from '../../src/app.js';
 import { searchMedications } from '../../src/search.js';
 import { parseQuery } from '../../src/validate.js';
 import { oublierClasses, getClasseAtc } from '../../src/atc.js';
+import { completerAtc, derniereEditionAtc } from '../../src/atc-ans.js';
 import { chargerBase } from './base.js';
 
 /**
@@ -30,6 +31,40 @@ describe('API', { skip }, () => {
 
   after(async () => {
     await pool?.end();
+  });
+
+  it('complète uniquement les libellés absents et suit les éditions sans modifier les rattachements', async () => {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(`INSERT INTO ref.atc_classification VALUES
+        ('N01BB01','N01BB01',5,'N01BB'), ('N01BB02','',5,'N01AB')`);
+      const edition = { version: '2026-02', revision: 5, classes: new Map([
+        ['N01BB01', { niveau: 5, parent: 'N01BB', libelle: 'bupivacaïne' }],
+        ['N01BB02', { niveau: 5, parent: 'N01BB', libelle: 'lidocaïne' }],
+        ['N02BE01', { niveau: 5, parent: 'N02BE', libelle: 'à conserver en base' }],
+      ]) };
+      const liens = async () => (await client.query('SELECT * FROM ref.cis_atc_mapping ORDER BY code_cis')).rows;
+      const avant = await liens();
+      const simulation = await completerAtc(client, edition, false);
+      assert.equal(simulation.nombre, 1);
+      assert.ok(simulation.absents.includes('N01BB02'));
+      assert.equal(await derniereEditionAtc(client), null);
+      await assert.rejects(completerAtc(client, edition, true, 2), /inattendu/);
+      assert.equal((await completerAtc(client, edition, true, 1)).nombre, 1);
+      assert.deepEqual(await derniereEditionAtc(client), { version: '2026-02', revision: 5 });
+      assert.equal((await completerAtc(client, edition, true)).nombre, 0);
+      assert.equal((await client.query('SELECT * FROM ref.atc_ans')).rowCount, 1);
+      assert.deepEqual((await client.query(`SELECT atc_label FROM ref.atc_classification
+        WHERE atc_code IN ('N01BB01','N01BB02','N02BE01') ORDER BY atc_code`)).rows.map(row => row.atc_label),
+      ['bupivacaïne', '', 'PARACETAMOL']);
+      await completerAtc(client, { ...edition, version: '2027-01', revision: 6 }, true);
+      await assert.rejects(completerAtc(client, edition, true), /Recul/);
+      assert.deepEqual(await liens(), avant);
+    } finally {
+      await client.query('ROLLBACK');
+      client.release();
+    }
   });
 
   describe('GET /api/search', () => {

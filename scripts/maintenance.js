@@ -5,6 +5,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import path from 'node:path';
 import { ROOT } from '../src/config.js';
+import { telechargerAtc } from '../src/atc-ans.js';
 import { createPool } from '../src/db.js';
 
 const { values } = parseArgs({ options: { appliquer: { type: 'boolean' } } });
@@ -20,11 +21,12 @@ const local = { DATABASE_URL: 'postgres://localhost:5432/incidents_json', PG_SSL
 const pool = createPool({ connectionString: url, ssl: { rejectUnauthorized: false }, statement_timeout: 60000 });
 const echecs = [];
 
-function lancer(cible, script, args = mode) {
+function lancer(cible, script, args = mode, input) {
   const etape = (cible === local ? 'Local' : 'Heroku') + ' · ' + script;
   console.log('\n' + etape);
   const resultat = spawnSync(process.execPath, ['scripts/' + script + '.js', ...args], {
-    cwd: ROOT, env: { ...process.env, ...cible }, stdio: 'inherit', timeout: 3600000,
+    cwd: ROOT, env: { ...process.env, ...cible }, input,
+    stdio: [input ? 'pipe' : 'inherit', 'inherit', 'inherit'], timeout: 3600000,
   });
   if (resultat.error) throw resultat.error;
   if (resultat.status !== 0) echecs.push(etape);
@@ -73,7 +75,13 @@ try {
     for (const cible of [local, production]) lancer(cible, 'actualiser-ansm', ['--fichier', fichier, ...mode]);
   }
   await documents();
-  for (const cible of [local, production]) lancer(cible, 'actualiser-atc');
+  try {
+    const source = await telechargerAtc();
+    for (const cible of [local, production]) lancer(cible, 'actualiser-atc', ['--ans-stdin', ...mode], source);
+  } catch (err) {
+    console.error('Maintenance ATC interrompue', err.message);
+    echecs.push('ATC');
+  }
   for (const cible of [local, production]) lancer(cible, 'check-donnees', []);
   if (echecs.length) throw new Error('Étapes à vérifier : ' + echecs.join(', '));
 } finally {
