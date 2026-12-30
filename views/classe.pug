@@ -41,23 +41,40 @@ mixin formes(groupes)
               span.specialite-labo= groupeNom.titulaires
 
 block content
-  - const libelle = feuille ? dci(classe.label) : phrase(classe.label)
+  - const nomme = (item) => item.label && item.label !== item.code
+  - const libelle = !nomme(classe) ? 'Libellé ATC indisponible' : feuille ? dci(classe.label) : phrase(classe.label)
   +barreSituation()
 
-  .recherche
+  main.recherche.page-atc
     header.recherche-tete
-      p.page-meta
+      if classes && classes.length
+        details.menu-classes
+          summary Toutes les classes
+          nav(aria-label="Classes thérapeutiques")
+            each racine in classes
+              a.classe-lien(href=`/classe/${racine.code}` aria-current=racine.code === classe.code ? 'page' : null)
+                span.classe-code= racine.code
+                span.classe-label= phrase(racine.label)
+      nav.page-meta(aria-label="Fil d’Ariane ATC")
         each niveau, i in classe.chaine
           if i > 0
             span.atc-sep ›
           if niveau.code === classe.code
             span= niveau.code
           else
-            a(href=`/classe/${niveau.code}`)= niveau.code
+            a(href=`/classe/${niveau.code}` title=nomme(niveau) ? phrase(niveau.label) : null)= niveau.code
       h1.titre-site= libelle
       //- Unité unique de la page, portrait compris : la spécialité commercialisée (un code CIS).
       p.page-meta
         +specialites(classe.specialites)
+        if portrait.length
+          span.portrait
+            each mesure in portrait
+              span.portrait-item
+                = ' · '
+                span.portrait-valeur= mesure.valeur
+                |  #{mesure.libelle}
+            |  · BDPM
 
       //- Molécule : sa pharmacologie, rubriques 5.1 et 5.2 du RCP d'une
       //- spécialité de référence (src/pharmacologie.js). Le RCP fait foi.
@@ -69,15 +86,8 @@ block content
               span.sep
             |  #[a(href=`/product/${pharmacologie.cis}#${rubrique.ancre}`) #{rubrique.libelle} (#{rubrique.numero})]
 
-      //- Portrait de la classe en chiffres.
-      if portrait.length
-        dl.portrait
-          each mesure in portrait
-            .portrait-item
-              //- dt avant dd ; le CSS met le chiffre au-dessus (column-reverse).
-              dt.portrait-libelle= mesure.libelle
-              dd.portrait-valeur= mesure.valeur
-        p.portrait-base Source : BDPM
+    if classe.enfants.some((item) => !nomme(item)) || (molecules && molecules.some((item) => !nomme(item)))
+      p.atc-incomplet Les codes sans nom n’ont pas de libellé dans le référentiel ATC.
 
     //- Chapeau : texte de pharmacien signé et relu, facultatif.
     if chapeau
@@ -106,7 +116,7 @@ block content
             li
               a.classe-lien(href=`/classe/${enfant.code}`)
                 span.classe-code= enfant.code
-                span.classe-label= phrase(enfant.label)
+                span.classe-label= nomme(enfant) ? phrase(enfant.label) : ''
                 span.classe-compte= enfant.specialites.toLocaleString('fr-FR')
 
     //- Toutes les molécules de la classe (arbre aplati), les plus répandues
@@ -124,7 +134,7 @@ block content
             li
               a.classe-lien(href=`/classe/${molecule.code}`)
                 span.classe-code= molecule.code
-                span.classe-label= dci(molecule.label)
+                span.classe-label= nomme(molecule) ? dci(molecule.label) : ''
                 span.classe-compte= molecule.specialites.toLocaleString('fr-FR')
         if reste.length > 0
           details.molecules-reste
@@ -134,7 +144,7 @@ block content
                 li
                   a.classe-lien(href=`/classe/${molecule.code}`)
                     span.classe-code= molecule.code
-                    span.classe-label= dci(molecule.label)
+                    span.classe-label= nomme(molecule) ? dci(molecule.label) : ''
                     span.classe-compte= molecule.specialites.toLocaleString('fr-FR')
 
     //- Biosimilaires substituables : règle commune et lien vers l'arrêté ; les

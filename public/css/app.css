@@ -164,23 +164,22 @@
   letter-spacing: -0.01em;
 }
 
-/* Portrait d'une classe : chiffres en ligne, libellé dessous, sans cadre. */
-.portrait {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-2) var(--sp-4);
-  margin: var(--sp-3) 0 0;
-}
+.page-atc { padding-top: var(--sp-2); }
+.page-atc .recherche-tete { margin-bottom: var(--sp-2); }
+.page-atc .classes { margin-top: var(--sp-3); }
+.atc-incomplet { margin: 0; color: var(--faint); font-size: var(--fs-xs); }
+.classe-lien:has(.classe-label:empty) .classe-code { color: var(--accent); text-decoration: underline; }
+.menu-classes { font-size: var(--fs-sm); }
+.menu-classes:not([open]) { float: right; margin-left: var(--sp-2); }
+.menu-classes summary { cursor: pointer; color: var(--accent); text-align: right; }
+.menu-classes nav { border-bottom: var(--rule-width) solid var(--rule); margin-bottom: var(--sp-2); }
+.menu-classes .classe-lien { grid-template-columns: 1.5rem 1fr; }
+.recherche-tete .titre-site { clear: both; margin-block: var(--sp-1); }
+.recherche-tete + .classes { margin-top: var(--sp-2); }
+.portrait { font-size: var(--fs-xs); color: var(--faint); }
+.portrait-item { display: inline-block; margin-left: 0.3em; }
+.portrait-valeur { color: var(--muted); font-variant-numeric: tabular-nums; }
 
-.portrait-item { display: flex; flex-direction: column-reverse; }
-.portrait-valeur {
-  margin: 0;
-  font-size: var(--fs-md);
-  color: var(--ink);
-  font-variant-numeric: tabular-nums;
-}
-.portrait-libelle { font-size: var(--fs-xs); color: var(--faint); }
-.portrait-base { margin: var(--sp-2) 0 0; font-size: var(--fs-xs); color: var(--faint); }
 
 /* Molécule : sa pharmacologie, une ligne de liens vers la 5.1 et la 5.2 du RCP. */
 .pharmacologie { margin: var(--sp-1) 0 0; font-size: var(--fs-sm); color: var(--muted); }
@@ -773,114 +772,6 @@ a.resultat:hover .resultat-nom { text-decoration-thickness: calc(var(--trait) + 
   white-space: nowrap;
 }
 
-/* ---------- Rail de navigation ---------- */
-
-/* Rail : sortir de la fiche (accueil, classification), pas redire son plan.
- * Fixe et non collant ; le corps se décale d'autant, rien n'est recouvert. */
-.rail {
-  display: none;
-}
-
-@media (min-width: 75rem) {
-  :root {
-    /* 288 px : à 240, les libellés des classes passent à la ligne. Reste
-       912 px au contenu à 1200 px, pour 736 requis. */
-    --rail-l: 18rem;
-  }
-
-  /* Sans rail (accueil, résultats, fiche) : pas de colonne réservée. */
-  body:not(:has(> .rail)) {
-    --rail-l: 0rem;
-  }
-
-  body {
-    padding-left: var(--rail-l);
-  }
-
-  /* Barre sur toute la largeur, rail compris : décalage annulé puis rendu en padding. */
-  .barre {
-    margin-left: calc(-1 * var(--rail-l));
-    padding-left: var(--rail-l);
-  }
-
-  .rail {
-    display: block;
-    position: fixed;
-    inset: var(--barre-h) auto 0 0;
-    width: var(--rail-l);
-    overflow-y: auto;
-    /* En bout de rail, la molette ne fait pas défiler la page. */
-    overscroll-behavior: contain;
-    padding: var(--sp-3) var(--sp-2) var(--sp-6);
-    border-right: var(--rule-width) solid var(--rule);
-    /* Même teinte que la barre et le bandeau ; la colonne de lecture reste blanche. */
-    background: var(--bg-tint);
-  }
-}
-
-.rail-groupe {
-  display: flex;
-  flex-direction: column;
-}
-
-/* Blocs titrés et séparés par un filet. */
-.rail-titre {
-  margin: var(--sp-3) 0 var(--sp-1);
-  padding: var(--sp-3) var(--sp-1) 0;
-  border-top: var(--rule-width) solid var(--rule);
-  /* Pas de filet en tête de rail. */
-  font-size: var(--fs-xs);
-  /* --muted : --faint passe sous 4,5 hors fond blanc (au survol). */
-  color: var(--muted);
-  letter-spacing: 0.04em;
-}
-
-.rail-titre:first-child {
-  margin-top: 0;
-  padding-top: 0;
-  border-top: none;
-}
-
-/* Cible de clic pleine largeur. */
-.rail-lien {
-  display: grid;
-  grid-template-columns: 1.6rem 1fr;
-  gap: 0 var(--sp-1);
-  align-items: baseline;
-  padding: 0.4rem var(--sp-1);
-  border-radius: var(--radius-control);
-  font-size: var(--fs-sm);
-  color: var(--muted);
-  text-decoration: none;
-}
-
-/* Sur fond teinté, le survol éclaircit ; l'état sélectionné reste distinct. */
-.rail-lien:hover {
-  background: var(--bg);
-  color: var(--ink);
-  text-decoration: underline;
-}
-
-/* Même aplat que l'onglet sélectionné : un seul signe pour « vous êtes ici ». */
-.rail-actif,
-.rail-actif:hover {
-  background: var(--accent-pale);
-  color: var(--accent);
-}
-
-.rail-code {
-  font-variant-numeric: tabular-nums;
-  color: var(--muted);
-}
-
-.rail-actif .rail-code {
-  color: var(--accent);
-}
-
-.rail-label {
-  line-height: 1.35;
-}
-
 /* ---------- Impression ---------- */
 
 /* Impression : la navigation disparaît, tout le texte s'ouvre. */
@@ -900,7 +791,6 @@ a.resultat:hover .resultat-nom { text-decoration-thickness: calc(var(--trait) + 
     margin: 18mm 16mm;
   }
 
-  .rail,
   .barre {
     display: none;
   }
@@ -940,6 +830,13 @@ a.resultat:hover .resultat-nom { text-decoration-thickness: calc(var(--trait) + 
 .col-rubrique { width: 2.6rem; }
 .col-autres { width: 5.5rem; }
 
+.trouvailles thead {
+  position: sticky;
+  top: var(--barre-h);
+  background: var(--bg);
+  z-index: 1;
+}
+
 .trouvailles thead th {
   font-family: var(--font-body);
   font-size: var(--fs-xs);
@@ -951,8 +848,7 @@ a.resultat:hover .resultat-nom { text-decoration-thickness: calc(var(--trait) + 
   font-variant-numeric: tabular-nums;
 }
 
-.trouvailles thead .th-molecule,
-.trouvailles thead .th-autres { text-align: left; }
+.trouvailles thead .th-molecule { text-align: left; }
 .trouvailles thead .th-autres { text-align: center; }
 
 /* L'en-tête sert de filtre par rubrique. */
@@ -961,7 +857,7 @@ a.resultat:hover .resultat-nom { text-decoration-thickness: calc(var(--trait) + 
   position: relative;
   color: inherit;
   text-decoration: none;
-  padding-bottom: 2px;
+  padding-block: 0.3rem;
   border-bottom: 2px solid transparent;
 }
 
@@ -1065,13 +961,12 @@ a.resultat:hover .resultat-nom { text-decoration-thickness: calc(var(--trait) + 
   padding-right: var(--sp-3);
 }
 
-/* Une ligne, tronquée ; nom complet en infobulle. */
+
 .trouvaille-molecule {
   display: inline-block;
   max-width: calc(100% - 4.5rem);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
   vertical-align: bottom;
   font-size: var(--fs-sm);
   color: var(--ink);
@@ -1086,7 +981,7 @@ a.trouvaille-molecule {
   text-underline-offset: 3px;
 }
 
-/* Nom tronqué, compte toujours visible : flex plutôt qu'une largeur calculée. */
+/* Le nom peut occuper plusieurs lignes sans déplacer le compteur. */
 .trouvaille-tete {
   display: flex;
   align-items: baseline;
@@ -1181,7 +1076,7 @@ a.trouvaille-molecule {
 .trouvailles .ligne-specialite .cellule-autres { font-size: var(--fs-xs); }
 .trouvailles .trouvaille > .ligne-specialite:last-child > * { padding-bottom: var(--sp-2); }
 
-.point-dosage { width: 0.5rem; height: 0.5rem; }
+a.point-dosage { --diametre: 0.5rem; }
 
 .dosages-forme {
   margin: var(--sp-1) 0 0;
@@ -1200,10 +1095,19 @@ a.trouvaille-molecule {
 }
 
 
-.point {
+/* La cible remplit la largeur de la rubrique, le disque reste discret. */
+a.point {
+  display: grid;
+  place-items: center;
+  min-height: 1.75rem;
+  text-decoration: none;
+}
+a.point::before { content: ''; }
+a.point::before, .point-legende {
   display: inline-block;
-  width: 0.7rem;
-  height: 0.7rem;
+  width: var(--diametre, 0.7rem);
+  height: var(--diametre, 0.7rem);
+  box-sizing: border-box;
   border-radius: 50%;
   background: var(--accent);
   border: 1.5px solid var(--accent);
@@ -1211,7 +1115,7 @@ a.trouvaille-molecule {
 }
 
 /* Creux : les mots sont dans la rubrique, pas l'expression. */
-.point.point-epars { background: transparent; }
+.point-legende.point-epars, a.point-epars::before { background: transparent; }
 
 a.point:hover,
 a.point:focus-visible {
@@ -1228,6 +1132,28 @@ a.point:focus-visible {
   color: var(--faint);
 }
 
+
+/* Sur téléphone le nom prend une ligne entière, au-dessus des huit rubriques. */
+@media (max-width: 29rem) {
+  .trouvailles:where(:not(.trouvailles-ciblees)) tr:where(:not(.ligne-forme)) {
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr)) 3.2rem;
+    align-items: center;
+  }
+  .trouvailles .th-molecule { display: none; }
+  .trouvailles .th-autres { align-self: stretch; align-content: center; }
+  .trouvailles .cellule-specialite { overflow-wrap: anywhere; }
+  .trouvailles .trouvaille :is(.cellule-molecule, .cellule-specialite) {
+    grid-column: 1 / -1;
+    border-bottom: 0;
+    padding-top: var(--sp-1);
+  }
+  .trouvailles .trouvaille td { align-self: stretch; align-content: center; }
+  .trouvailles:not(.trouvailles-ciblees) { display: block; }
+  .trouvailles:not(.trouvailles-ciblees) :is(thead, tbody) { display: block; }
+  .trouvailles .trouvaille-details > summary { min-height: 1.5rem; }
+  .trouvailles .trouvaille-specialite { white-space: normal; overflow-wrap: anywhere; }
+}
 
 /* Hors des huit colonnes, la rubrique est nommée en texte (« 5.2 », « N2 »). */
 .autre {
@@ -1280,6 +1206,12 @@ a.point:focus-visible {
   font-size: var(--fs-sm);
 }
 
+.documents-entete .etat { margin-top: var(--sp-1); gap: 0 var(--sp-2); }
+.documents-entete { margin-bottom: var(--sp-1); }
+.documents-entete .elargi { margin-top: 0; }
+.documents-entete + .legende { margin-block: var(--sp-1); }
+.elargi summary { color: var(--accent); cursor: pointer; }
+.elargi p { margin: var(--sp-1) 0; }
 .etat-requete { color: var(--ink); }
 
 /* Interprétation par IA : annoncée, discrète, refusable. */
@@ -1581,11 +1513,6 @@ details[open] > .molecules-plus::before,
   .accueil .theme-libelle { display: none; }
   .accueil .theme { font-size: var(--fs-base); }
 }
-@media (min-width: 75rem) and (max-width: 80rem) {
-  body:has(> .rail) .barre-inner .theme { left: auto; right: 0; }
-  body:has(> .rail) .theme-libelle { display: none; }
-}
-
 /* Pied de page : une ligne, qui est derrière le site et où écrire. */
 .pied {
   margin: var(--sp-6) auto 0;

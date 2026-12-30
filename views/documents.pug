@@ -17,11 +17,11 @@ block content
 
   - const moleculeAffichee = comparaison?.affichage || etat.molecule
   main.corps
-    header.doc-entete
-      h1.section-titre Dans les documents
-      p.page-meta
-        | Recherche du texte des résumés des caractéristiques et des notices,
-        |  rubrique par rubrique.
+    header.documents-entete
+      h1.sr-only Recherche dans les documents
+      nav.filtres(aria-label="Résultats de recherche")
+        a.filtre(href=lien({ mode: 'nom', requete: moleculeAffichee || query })) Médicaments
+        span.filtre.actif(aria-current="page") Documents
 
       +correction(etat.corrige, etat.question || query)
 
@@ -37,8 +37,9 @@ block content
 
       //- État de la recherche en un seul endroit : requête, molécule, rubrique, décompte.
       if !panne && !notice
-        p.etat
-          span.etat-requete= `« ${query} »`
+        .etat
+          if etat.question
+            span.etat-requete= `« ${query} »`
           if etat.molecule
             //- Deux gestes distincts : le nom mène aux spécialités de la molécule ;
             //- la croix retire le filtre et cherche dans toutes les molécules.
@@ -58,27 +59,27 @@ block content
             if comparaison
               | #{comparaison.total} spécialité#{comparaison.total > 1 ? 's' : ''} commercialisée#{comparaison.total > 1 ? 's' : ''}
             else
+              if documents.molecules
+                = documents.molecules.toLocaleString('fr-FR') + (documents.molecules > 1 ? ' molécules · ' : ' molécule · ')
               | #{documents.total.toLocaleString('fr-FR')} rubrique#{documents.total > 1 ? 's' : ''}
-            //- Toutes classées, seules les premières détaillées : le dire.
-            if documents.borne
-              |  · #{documents.molecules.toLocaleString('fr-FR')} molécules, les #{documents.moleculesMax} premières détaillées
-
-        //- Élargissements du thésaurus, annoncés et refusables (« mot pour mot » :
-        //- une requête entre guillemets n'est jamais élargie).
-        if documents.elargissements && documents.elargissements.length > 0
-          p.elargi
-            each elargissement, i in documents.elargissements
-              if i > 0
-                |  ·
-              | « #{elargissement.terme} » cherché aussi comme
-              |
-              span.elargi-vers= elargissement.vers.map((v) => `« ${v} »`).join(', ')
-            | .
-            |  Recherche de l’expression exacte
-            |
-            a.elargi-exact(href=lien(etat, { requete: `"${query.replace(/"/g, '')}"` })
-              title="Chercher les mots tapés, et rien d'autre") « #{query.replace(/"/g, '')} »
-            | .
+              if documents.borne
+                |  · #{documents.moleculesMax} premières détaillées
+          if (documents.elargissements && documents.elargissements.length)
+            details.elargi
+              summary Recherche élargie
+              p
+                each elargissement, i in documents.elargissements
+                  if i > 0
+                    |  ·
+                  | « #{elargissement.terme} » cherché aussi comme
+                  |
+                  span.elargi-vers= elargissement.vers.map((v) => `« ${v} »`).join(', ')
+                | .
+                |  Recherche de l’expression exacte
+                |
+                a.elargi-exact(href=lien(etat, { requete: `"${query.replace(/"/g, '')}"` })
+                  title="Chercher les mots tapés, et rien d'autre") « #{query.replace(/"/g, '')} »
+                | .
 
     //- Le filtre par rubrique est dans l'en-tête du tableau.
     if panne

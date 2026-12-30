@@ -68,34 +68,30 @@ block content
   +barreSituation(saisie)
 
   main.corps
-    header.fiche-entete
-      h1.fiche-titre Interactions
-      p.fiche-meta
-        span Thésaurus de l'ANSM, puis rubrique 4.5 des RCP, cités tels quels
-        span Recherche par substance, puis par classe
+    h1.sr-only Interactions
     +correction(corrige, saisie)
-
-    ul.medicaments
-      each m in resultat.medicaments
-        li
-          span.medicament-nom= m.libelle
-          if m.type !== 'substance' && m.substances.length
-            span.medicament-dci= m.substances.map(dci).join(' + ')
-          if m.classes && m.classes.length
-            span.medicament-classes Classe#{m.classes.length > 1 ? 's' : ''} : #{m.classes.map((classe) => classe.nom).join(', ')}
-          if m.type === 'hors-rcp'
-            span.medicament-classes Pas un médicament : thésaurus de l'ANSM seulement
-      each inconnu in resultat.inconnus
-        li.inconnu Non reconnu : #{inconnu}
+    each inconnu in resultat.inconnus
+      p.inconnu Non reconnu : #{inconnu}
 
     if resultat.paires.length === 0
+      each medicament in resultat.medicaments
+        p= medicament.libelle
       p.manque Il faut au moins deux médicaments reconnus.
 
     each paire in resultat.paires
       section.paire
         h2.paire-titre
-          | #{paire.a.libelle} × #{paire.b.libelle}
-          if paire.libelleNiveau
+          span.paire-noms
+            each medicament, index in [paire.a, paire.b]
+              if index
+                = ' × '
+              span.medicament-nom= medicament.libelle
+              if medicament.type !== 'substance' && (medicament.substances && medicament.substances.length)
+                span.medicament-dci= ' (' + medicament.substances.map(dci).join(' + ') + ')'
+          if !paire.libelleNiveau && paire.cite && !paire.ansm.length
+            span.niveau.niveau-aucun Mention dans les RCP · niveau non précisé
+          //- Plusieurs entrées ANSM : chacune porte son niveau et ses conditions.
+          if paire.libelleNiveau && paire.ansm.length <= 1
             span.niveau(class=`niveau-${paire.niveau}`)= paire.libelleNiveau
             if paire.niveauSource === 'ansm'
               span.niveau-part selon le thésaurus de l'ANSM
@@ -124,7 +120,8 @@ block content
           if paire.ansm.length
             each couple in paire.ansm
               blockquote.citation.citation-ansm
-                span.niveau(class=`niveau-${couple.niveaux[0]}`)= couple.libelleNiveau
+                if paire.ansm.length > 1 || paire.libelleNiveau !== couple.libelleNiveau
+                  span.niveau(class=`niveau-${couple.niveaux[0]}`)= couple.libelleNiveau
                 span.par #{phrase(couple.de)} + #{phrase(couple.avec)}
                 p= couple.mecanisme
                 if couple.conduite
@@ -139,14 +136,24 @@ block content
               +sens(s)
         +silence(paire.sens.filter((s) => !s.passages || s.passages.length === 0))
 
-    p.fiche-source
-      | Le thésaurus des interactions de l'ANSM est cité tel quel, dans sa
-      | version finale du 15 septembre 2023 : l'ANSM ne le met plus à jour et
-      | renvoie aux RCP. Dans les RCP, chaque médicament est cherché par le nom
-      | de sa substance, puis par sa classe telle que les RCP la nomment
-      | (« AINS », « anticoagulants oraux ») ; les classes sont les groupes du
-      | thésaurus, repris tels quels. Une absence de mention n'est donc pas une
-      | absence d'interaction. Le RCP fait foi.
+    details.methode
+      summary Méthode et classes recherchées
+      each medicament in resultat.medicaments
+        if (medicament.classes && medicament.classes.length) || medicament.type === 'hors-rcp'
+          p.medicament-classes
+            strong= medicament.libelle
+            if medicament.type === 'hors-rcp'
+              |  · Thésaurus de l’ANSM uniquement
+            if (medicament.classes && medicament.classes.length)
+              = ' · ' + medicament.classes.map((classe) => classe.nom).join(', ')
+      p.fiche-source
+        | Le thésaurus des interactions de l'ANSM est cité tel quel, dans sa
+        | version finale du 15 septembre 2023 : l'ANSM ne le met plus à jour et
+        | renvoie aux RCP. Dans les RCP, chaque médicament est cherché par le nom
+        | de sa substance, puis par sa classe telle que les RCP la nomment
+        | (« AINS », « anticoagulants oraux ») ; les classes sont les groupes du
+        | thésaurus, repris tels quels. Une absence de mention n'est donc pas une
+        | absence d'interaction. Le RCP fait foi.
 
 block scripts
   script(src=`/js/search.js?v=${v}` defer)

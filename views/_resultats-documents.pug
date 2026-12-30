@@ -23,12 +23,12 @@ mixin resultatsDocuments(recherche, requete, resume, colonnes, rubrique, etat, l
   if recherche.exacte && large
     p.legende
       span.point.point-legende(aria-hidden="true")
-      |  expression « #{requete} » exacte
+      |  Expression exacte
       span.point.point-epars.point-legende(aria-hidden="true")
-      |  expression partielle
+      |  Mots séparés
       //- Dans « Autres », même règle par le soulignement (plein, pointillé) ;
       //- la lettre N distingue la notice du RCP.
-      span.legende-autres  · N : présent dans la notice
+      span.legende-autres  · N Notice
 
   table.trouvailles(class=large ? null : 'trouvailles-ciblees')
     caption.sr-only
@@ -46,7 +46,7 @@ mixin resultatsDocuments(recherche, requete, resume, colonnes, rubrique, etat, l
           each colonne in colonnesVues
             th.th-rubrique(scope="col")
               a.th-lien(href=lien(etat, { rubrique: colonne[0] })
-                data-titre=`N'afficher que ${colonne[0]} ${colonne[1]}`)= colonne[0]
+                title=colonne[1] aria-label=`N'afficher que ${colonne[0]} ${colonne[1]}`)= colonne[0]
           th.th-autres(scope="col") Autres
 
     each trouvaille in recherche.resultats

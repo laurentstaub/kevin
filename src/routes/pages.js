@@ -111,35 +111,22 @@ export function pageRoutes(pool) {
     next();
   });
 
-  /**
-   * Rail présent sur toutes les pages (résultat mis en cache par getClassesPrincipales).
-   * En cas de défaut, le rail se réduit au lien d'accueil.
-   */
-  router.use(
-    wrap(async (req, res, next) => {
-      res.locals.rail = await getClassesPrincipales(pool).catch((err) => {
-        console.error('[rail] classes indisponibles :', err.message);
-        return [];
-      });
-      next();
-    }),
-  );
+  // L'accueil et le menu ATC restent utilisables si la liste est indisponible.
+  const classesPrincipales = () => getClassesPrincipales(pool).catch((err) => {
+    console.error('[atc] classes principales indisponibles :', err.message);
+    return [];
+  });
 
   router.get(
     '/',
     wrap(async (req, res) => {
-      // Un défaut de classification ne doit pas bloquer la page de recherche.
-      const classes = await getClassesPrincipales(pool).catch((err) => {
-        console.error('[atc] classes principales indisponibles :', err.message);
-        return [];
-      });
-
+      const classes = await classesPrincipales();
       res.render('search_page', {
         etat: lireEtat({}, 'nom'),
         title: titre(lireEtat({}, 'nom')),
         description: DESCRIPTION_ACCUEIL,
         ia: iaActive(),
-        query: '', filter: 'all', results: null, classes, sansRail: true,
+        query: '', filter: 'all', results: null, classes,
         colonnes: COLONNES,
         // Entrée vers la frise : version du calendrier et nombre de lignes.
         calendrier: (({ source, vaccins }) => ({ version: source.version, vaccins: vaccins.length }))(lireCalendrier()),
@@ -166,7 +153,7 @@ export function pageRoutes(pool) {
       // Enfants déjà au niveau molécule (ex. J05AF) : pas de seconde liste.
       const enfantsMolecules = classe.enfants[0]?.level === FEUILLE;
 
-      const [specialitesListe, molecules, portrait, pharmacologie] = await Promise.all([
+      const [specialitesListe, molecules, portrait, pharmacologie, classes] = await Promise.all([
         feuille ? getSpecialitesDeClasse(pool, code, classe.label) : [],
         feuille || enfantsMolecules ? [] : getMoleculesDeClasse(pool, code),
         // Facultatif : son absence ne doit pas bloquer la page.
@@ -181,6 +168,7 @@ export function pageRoutes(pool) {
             return null;
           })
           : null,
+        classesPrincipales(),
       ]);
 
       // Chapeau signé facultatif : fiches/classes/<code>.md.
@@ -194,7 +182,7 @@ export function pageRoutes(pool) {
         ...metaClasse({ code, libelle: phrase(classe.label), molecule: feuille, specialites: commercialisees.length }),
         canonique: `${origine(req)}/classe/${code}`,
         substitution,
-        classe, feuille, molecules, pharmacologie, railActif: code[0],
+        classe, feuille, molecules, pharmacologie, classes,
         commercialisees: regrouperSpecialites(commercialisees),
         retirees: regrouperSpecialites(specialitesListe.filter((sp) => !sp.commercialise)),
         portrait: lirePortrait(portrait),
@@ -396,7 +384,6 @@ export function pageRoutes(pool) {
       if (query.tooShort) {
         return res.render('search_page', {
           etat,
-          sansRail: true,
           title: titre(etat),
           query: query.raw,
           filter,
@@ -420,7 +407,6 @@ export function pageRoutes(pool) {
         etat,
         title: titre(etat),
         query: query.raw, filter, results, documents, panne, colonnes: COLONNES,
-        sansRail: true,
       });
     }),
   );
@@ -462,7 +448,6 @@ export function pageRoutes(pool) {
         saisie: noms.join(' + ') || elements.join(' '),
         resultat,
         corrige: String(req.query.corrige ?? '').slice(0, 200) || null,
-        sansRail: true,
       });
     }),
   );
@@ -500,7 +485,7 @@ export function pageRoutes(pool) {
           return null;
         });
         return res.render('documents', {
-          etat, sansRail: true, title: titre(etat), query: query.raw, rubrique, page, parPage: PAR_PAGE,
+          etat, title: titre(etat), query: query.raw, rubrique, page, parPage: PAR_PAGE,
           comparaison, documents: vide, panne, notice: null,
         });
       }
@@ -537,7 +522,6 @@ export function pageRoutes(pool) {
 
       res.render('documents', {
         etat,
-        sansRail: true,
         title: titre(etat),
         query: query.raw,
         rubrique,
@@ -585,8 +569,6 @@ export function pageRoutes(pool) {
         // ?statut=obligatoire|recommande : le choix arrive coché, le filtre (CSS)
         // s'applique dès l'affichage. Toute autre valeur : tous les statuts.
         statut: ['obligatoire', 'recommande'].includes(req.query.statut) ? req.query.statut : 'tous',
-        // La frise prend toute la largeur : pas de rail.
-        sansRail: true,
         ...calendrier,
         // Sous la frise, chaque vaccin : la maladie en quelques lignes, tirée de
         // sa fiche signée quand elle est publiée, et le lien vers la fiche.
@@ -618,7 +600,6 @@ export function pageRoutes(pool) {
       const topo = lireFiche(id, DOSSIER_VACCINS);
       res.render('vaccin', {
         topo: topo && visible(topo) ? topo : null,
-        sansRail: true,
         title: `${fiche.ligne.nom} · Calendrier vaccinal · ${MARQUE}`,
         description: `Vaccination contre : ${fiche.ligne.nom}. Recommandations du calendrier des vaccinations et spécialités commercialisées.`,
         ...fiche,
@@ -872,9 +853,6 @@ export function pageRoutes(pool) {
         remboursement,
         resumeAtc,
         calendrierVaccinal,
-        // Pas de rail : la barre d'onglets est le plan de la fiche, le document
-        // replié celui de ses rubriques, et le fil ATC mène aux classes.
-        sansRail: true,
         genericGroup,
         documents,
         hasDocuments,

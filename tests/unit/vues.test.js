@@ -54,7 +54,6 @@ const produit = (extra = {}) => ({
   variantes: [],
   remboursement: null,
   resumeAtc: null,
-  railActif: null,
   genericGroup: null,
   documents: [],
   hasDocuments: false,
@@ -540,6 +539,8 @@ describe('rendu des gabarits', () => {
     };
     const resultat = (ansm) => ({ medicaments: [], inconnus: [], paires: [paire(ansm)] });
     const avec = rendre('interactions', { saisie: 'atorvastatine pamplemousse', resultat: resultat([couple]) });
+    assert.equal(avec.match(/À prendre en compte/g).length, 1);
+    assert.match(avec, /<details class="methode">/);
     assert.match(avec, /<span class="niveau-part">selon le thésaurus de l'ANSM<\/span>/);
     assert.match(avec, /<blockquote class="citation citation-ansm">.*Atorvastatine \+ Pamplemousse \(jus et fruit\).*Augmentation des concentrations/s);
     assert.match(avec, /<p class="silence">Rubrique 4\.5 : pas de RCP découpé pour A ; Pamplemousse \(jus et fruit\) n'a pas de RCP\.<\/p>/);
@@ -578,7 +579,7 @@ describe('rendu des gabarits', () => {
   // Accueil : les molécules les plus fournies, sous les classes.
   it('l’accueil garde le calendrier et les classes sans le classement par nombre de spécialités', () => {
     const html = rendre('search_page', {
-      query: '', filter: 'all', results: null, sansRail: true,
+      query: '', filter: 'all', results: null,
       classes: [{ code: 'N', label: 'Système nerveux', specialites: 1988 }],
       calendrier: { version: 'juillet 2026', vaccins: 13 },
       molecules: [{ code: 'N02BF02', label: 'PREGABALINE', specialites: 92 }],
@@ -598,17 +599,6 @@ describe('rendu des gabarits', () => {
     assert.match(accueil, /src="\/js\/theme\.js\?v=test"/);
     const docs = rendre('documents', { query: 'QT', rubrique: null, documents: RECHERCHE_VIDE });
     assert.match(docs, /class="barre-inner">[\s\S]*<button class="theme"/);
-  });
-
-  // Accueil et résultats : sans rail, la recherche prend toute la largeur.
-  it('le rail n’apparaît que si la page le demande', () => {
-    const recherche = rendre('search_page', {
-      query: 'aspirine', filter: 'all', classes: [], sansRail: true,
-      results: { brandMatches: [], activeIngredientMatches: [], total: 0 },
-    });
-    assert.doesNotMatch(recherche, /class="rail"/);
-    const classe = rendre('search_page', { query: '', filter: 'all', results: null, classes: [] });
-    assert.match(classe, /class="rail"/);
   });
 
   it('la notice disparaît une fois la recherche faite', () => {
@@ -698,12 +688,13 @@ describe('rendu des gabarits', () => {
     assert.match(html, /aria-label="4\.4 Mises en garde"/);
   });
 
-  // Les onglets répéteraient les rubriques de l'en-tête du tableau.
-  it('filtre depuis l’en-tête, sans rangée d’onglets', () => {
+  it('sépare les médicaments des documents et filtre depuis les numéros de rubrique', () => {
     const html = rendre('documents', {
       query: 'QT', rubrique: null, documents: RECHERCHE_PLEINE, page: 1,
     });
-    assert.doesNotMatch(html, /class="filtres"/);
+    assert.match(html, /href="\/search\?q=QT">Médicaments/);
+    assert.match(html, /aria-current="page">Documents/);
+    assert.match(html, /title="Interactions" aria-label="N'afficher que 4.5 Interactions"/);
     assert.match(html, /class="th-lien" href="\/documents\?q=QT&amp;rubrique=4\.5"/);
   });
 
@@ -845,7 +836,7 @@ describe('rendu des gabarits', () => {
     const large = rendre('documents', {
       query: 'QT', rubrique: null, page: 1, documents: RECHERCHE_PLEINE,
     });
-    assert.match(large, /10[\s\u202f]358 rubriques · 461 molécules, les 200 premières détaillées/);
+    assert.match(large, /461 molécules · 10[\s\u202f]358 rubriques · 200 premières détaillées/);
     assert.doesNotMatch(large, /plus de/);
 
     // Dernière page : l'invitation à affiner remplace « Suivants ».
@@ -879,6 +870,7 @@ describe('rendu des gabarits', () => {
     });
     assert.match(html, /« QT » cherché aussi comme/);
     assert.match(html, /« intervalle QT », « torsade de pointes »<\/span>\./);
+    assert.match(html, /<details class="elargi"><summary>Recherche élargie/);
     assert.match(html, /Recherche de l’expression exacte\s*<a class="elargi-exact" href="\/documents\?q=%22QT%22"[^>]*>« QT »<\/a>\./);
   });
 
@@ -899,6 +891,17 @@ describe('page de classe', () => {
   const page = (extra) => rendre('classe', {
     classe: CLASSE, commercialisees: [], retirees: [], feuille: false, molecules: [],
     portrait: [], chapeau: null, ...extra,
+  });
+
+  it('remplace le rail par les classes repliées et ne répète pas un code sans libellé', () => {
+    const html = page({
+      classes: [{ code: 'N', label: 'Système nerveux' }],
+      classe: { ...CLASSE, enfants: [{ code: 'M01AA', label: 'M01AA', specialites: 3 }] },
+    });
+    assert.doesNotMatch(html, /class="rail"/);
+    assert.match(html, /<details class="menu-classes"><summary>Toutes les classes<.*href="\/classe\/N"/);
+    assert.equal(html.match(/>M01AA</g).length, 1);
+    assert.match(html, /Les codes sans nom/);
   });
 
   // Unité unique : la spécialité commercialisée.

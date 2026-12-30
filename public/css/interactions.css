@@ -1,31 +1,19 @@
 /* Interactions : une section par paire, les deux sens côte à côte. */
 
-/* Même grille que les deux sens d'une paire : chaque nom au-dessus de sa colonne. */
-.medicaments {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--sp-2) var(--sp-3);
-  list-style: none;
-  margin: 0 0 var(--sp-4);
-  padding: 0;
-}
-
-.medicaments li {
-  display: flex;
-  flex-direction: column;
-}
-
-.medicament-nom { font-family: var(--font-head); font-size: var(--fs-lg, 1.2rem); }
-.medicament-dci { font-size: var(--fs-xs); color: var(--muted); }
-.inconnu { font-size: var(--fs-sm); color: var(--faint); }
-
-.paire {
+.medicament-dci { font: 400 var(--fs-sm) var(--font-body); color: var(--muted); }
+.inconnu { font-size: var(--fs-sm); color: var(--ink); }
+.methode { margin-top: var(--sp-3); font-size: var(--fs-sm); }
+.methode summary { cursor: pointer; color: var(--accent); }
+.paire { padding-top: var(--sp-2); overflow-wrap: anywhere; }
+.paire + .paire {
   margin-top: var(--sp-4);
   padding-top: var(--sp-2);
   border-top: var(--rule-width) solid var(--rule-medium);
 }
 
+.paire-noms { width: 100%; }
 .paire-titre {
+  font-size: 1.4rem;
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -35,7 +23,7 @@
 
 .paire-sens {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   column-gap: var(--sp-3);
 }
 
@@ -140,6 +128,7 @@
   background: color-mix(in srgb, var(--ink) 4%, transparent);
 }
 
+.citation-ansm .par:first-child { margin-left: 0; }
 .citation-ansm + .citation-ansm { margin-top: var(--sp-1); }
 .citation-ansm .conduite { margin-top: 0.3em; color: var(--muted); }
 .citation-ansm footer { margin-top: 0.4em; font-size: var(--fs-xs); color: var(--faint); }
