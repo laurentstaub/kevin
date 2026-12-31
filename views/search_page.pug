@@ -1,7 +1,6 @@
 extends layout.pug
 include _recherche.pug
 include _barre.pug
-include _resultats-documents.pug
 include _dosages.pug
 include _correction.pug
 
@@ -153,15 +152,10 @@ block content
         else if !documents || documents.resultats.length === 0
           p.vide Aucun résultat pour « #{query} ».
 
-        //- Documents sous les spécialités ; seuls s'il n'y a aucune spécialité.
-        if panne
-          p.section-meta= panne
-        if documents && documents.resultats.length > 0
-          section.groupe
-            h2.groupe-titre
-              | Documents
-              span.compte #{documents.total.toLocaleString('fr-FR')}
-            +resultatsDocuments(documents, query, true, colonnes, null, etat, lien)
+        if progressif
+          // apercu-documents
+        else
+          include _apercu.pug
 
 block scripts
   script(src=`/js/search.js?v=${v}` defer)

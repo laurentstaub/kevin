@@ -1,0 +1,11 @@
+include _resultats-documents.pug
+
+//- Documents sous les spécialités ; seuls s'il n'y a aucune spécialité.
+if panne
+  p.section-meta= panne
+if documents && documents.resultats.length > 0
+  section.groupe(data-apercu)
+    h2.groupe-titre
+      | Documents
+      span.compte #{documents.total.toLocaleString('fr-FR')}
+    +resultatsDocuments(documents, query, true, colonnes, null, etat, lien)

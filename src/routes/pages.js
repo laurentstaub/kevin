@@ -1,3 +1,5 @@
+import { promisify } from 'node:util';
+import { envoyerParParties } from '../progressif.js';
 import { Router } from 'express';
 import { config } from '../config.js';
 import { dci, specialite, phrase } from '../casse.js';
@@ -12,10 +14,10 @@ import { chercherInteractions, estAssociation, MEDICAMENTS_MAX } from '../intera
 import { lireCode, trouverParCode } from '../codes.js';
 import { substituer } from '../synonymes.js';
 import {
-  getSecabilite, getAdministration, administrationDe, filtrerDeglutition,
+  administrationDe, filtrerDeglutition,
 } from '../galenique.js';
 import { getInfosSecurite } from '../securite.js';
-import { getComptoir } from '../comptoir.js';
+import { dossier } from '../dossier.js';
 import { getPharmacologie } from '../pharmacologie.js';
 import { rubriqueDuComptoir, motDuComptoir, questionSecabilite } from '../concepts-document.js';
 import { corriger } from '../correction.js';
@@ -26,7 +28,7 @@ import {
   MARQUE, origine, metaProduit, metaClasse, DESCRIPTION_ACCUEIL, NON_INDEXEES, robots, sitemap, cheminsIndexables,
 } from '../referencement.js';
 import {
-  getExcipients, excipientsDe, cisDesAlternatives, filtrerAlternatives, lireSans, lienAlternatives,
+  excipientsDe, cisDesAlternatives, filtrerAlternatives, lireSans, lienAlternatives,
 } from '../excipients.js';
 import {
   lireFiche, listerFiches, lireCalcul, publiee, DOSSIER_CLASSES, DOSSIER_PAGES, DOSSIER_VACCINS,
@@ -41,8 +43,7 @@ import { compterOptions } from '../substitution.js';
 import {
   frise, lireCalendrier, ficheVaccin, getSpecialitesVaccins, calendrierDe, resumeTopo,
 } from '../vaccins.js';
-import { getDocuments, withSections, DOCUMENT_TYPES } from '../documents.js';
-import { getSections } from '../sections.js';
+import { DOCUMENT_TYPES } from '../documents.js';
 import {
   getDelivrance, getRemboursement, delivranceIndisponible, remboursementIndisponible,
 } from '../delivrance.js';
@@ -65,6 +66,32 @@ import {
   lirePortrait,
   FEUILLE,
 } from '../atc.js';
+
+function mentionsDe(pool, cis, codes) {
+  return administrationDe(pool, codes).catch(err => {
+    console.error('[administration] alternatives indisponibles pour', cis, err.message);
+    return null;
+  });
+}
+
+// Dès que les candidats sont connus, leurs profils peuvent être lus pendant
+// la préparation des documents. Sous filtre « sans », attendre la sélection
+// avant de lire les consignes des seules spécialités conservées.
+async function preparerAlternatives(pool, cis, sans) {
+  const alternatives = await getAlternatives(pool, cis).catch(err => {
+    console.error('[substitution] alternatives indisponibles pour', cis, err.message);
+    return { categories: [], groupe: null, indisponible: true };
+  });
+  const codes = cisDesAlternatives(alternatives.categories);
+  const [profils, mentions] = await Promise.all([
+    excipientsDe(pool, codes).catch(err => {
+      console.error('[excipients] alternatives indisponibles pour', cis, err.message);
+      return null;
+    }),
+    sans.length ? null : mentionsDe(pool, cis, codes),
+  ]);
+  return { alternatives, profils, mentions };
+}
 
 /** Panne de la recherche dans les documents, distincte d'une absence de résultats. */
 function messagePanne(err) {
@@ -393,20 +420,25 @@ export function pageRoutes(pool) {
         });
       }
 
-      // En parallèle ; un défaut sur les documents ne bloque pas la recherche par nom.
-      let panne = null;
-      const [results, documents] = await Promise.all([
-        searchMedications(pool, query, filter),
-        chercherDansDocuments(pool, query.raw, { limite: APERCU }).catch((err) => {
-          panne = messagePanne(err);
-          return null;
-        }),
-      ]);
+      // Les deux recherches démarrent ensemble. Dès qu'il y a des
+      // spécialités, le navigateur peut les afficher sans attendre le RCP.
+      const apercu = chercherDansDocuments(pool, query.raw, { limite: APERCU })
+        .then(documents => ({ documents }), err => ({ panne: messagePanne(err) }));
+      const results = await searchMedications(pool, query, filter);
+      const page = { etat, title: titre(etat), query: query.raw, filter, results, colonnes: COLONNES };
+      if (!results.total || req.method === 'HEAD') {
+        return res.render('search_page', { ...page, ...await apercu });
+      }
 
-      res.render('search_page', {
-        etat,
-        title: titre(etat),
-        query: query.raw, filter, results, documents, panne, colonnes: COLONNES,
+      const rendre = promisify(res.render.bind(res));
+      const html = await rendre('search_page', { ...page, progressif: true });
+      const borne = '<!-- apercu-documents-->';
+      const index = html.indexOf(borne);
+      if (index === -1) return res.render('search_page', { ...page, ...await apercu });
+      await envoyerParParties(req, res, html.slice(0, index), async () => {
+        const fragment = await rendre('_apercu', { ...page, ...await apercu })
+          .catch(() => '<p class="section-meta">Aperçu documentaire indisponible.</p>');
+        return fragment + html.slice(index + borne.length);
       });
     }),
   );
@@ -676,27 +708,16 @@ export function pageRoutes(pool) {
       const product = await getProduct(pool, cis);
       if (!product) return next();
 
+      const sans = lireSans(req.query.sans ?? '');
       const [
-        alternatives, variantes, bruts, decoupe, delivrance, remboursement, classeAtc, evaluation, trouves,
-        secabilite, securite, excipients, administration, comptoir,
+        selection, variantes, fiche, delivrance, remboursement, classeAtc, evaluation, trouves, securite,
       ] = await Promise.all([
-        getAlternatives(pool, cis).catch((err) => {
-          console.error('[substitution] alternatives indisponibles pour', cis, err.message);
-          return { categories: [], groupe: null, indisponible: true };
-        }),
+        preparerAlternatives(pool, cis, sans),
         getVariantes(pool, cis).catch((err) => {
           console.error('[variantes] indisponibles pour', cis, err.message);
           return [];
         }),
-        getDocuments(pool, cis).catch((err) => {
-          console.error('[documents] indisponibles pour', cis, err.message);
-          return [];
-        }),
-        getSections(pool, cis).catch((err) => {
-          // Repli : texte d'un seul bloc.
-          console.error('[rubriques] indisponibles pour', cis, err.message);
-          return new Map();
-        }),
+        dossier(pool, cis, product),
         getDelivrance(pool, cis).catch((err) => {
           // Panne signalée comme telle : une liste vide se lirait « Sans ordonnance ».
           console.error('[délivrance] indisponible pour', cis, err.message);
@@ -726,34 +747,15 @@ export function pageRoutes(pool) {
             return [];
           })
           : [],
-        // Absence normale : la rubrique 3 ne dit rien de la sécabilité, ou pas de RCP découpé.
-        getSecabilite(pool, cis, product.denomination_medicament).catch((err) => {
-          console.error('[galénique] sécabilité indisponible pour', cis, err.message);
-          return null;
-        }),
         // Panne : `null`, sinon l'absence de bloc se lirait « aucune information ».
         getInfosSecurite(pool, cis).catch((err) => {
           console.error('[sécurité] informations indisponibles pour', cis, err.message);
           return null;
         }),
-        // Panne : `null`, la bande se tait plutôt que de suggérer « sans ».
-        getExcipients(pool, cis).catch((err) => {
-          console.error('[excipients] indisponibles pour', cis, err.message);
-          return null;
-        }),
-        // Panne ou RCP muet : rien, la bande ne conclut pas.
-        getAdministration(pool, cis).catch((err) => {
-          console.error('[administration] indisponible pour', cis, err.message);
-          return [];
-        }),
-        // Panne ou RCP muet : rien, la bande ne conclut pas.
-        getComptoir(pool, cis, product.forme_pharmaceutique).catch((err) => {
-          console.error('[comptoir] indisponible pour', cis, err.message);
-          return null;
-        }),
       ]);
 
-      const documents = withSections(bruts, decoupe);
+      const { documents, secabilite, excipients, administration, comptoir } = fiche;
+      const { alternatives, profils } = selection;
 
       // Importation parallèle sans RCP ni notice : emprunter ceux de la spécialité française.
       const importation = estImportation(product.type_procedure_amm);
@@ -769,13 +771,9 @@ export function pageRoutes(pool) {
       }
 
       if (reference) {
-        const [refBruts, refDecoupe] = await Promise.all([
-          getDocuments(pool, reference.id).catch(() => []),
-          getSections(pool, reference.id).catch(() => new Map()),
-        ]);
-
+        const emprunt = await dossier(pool, reference.id);
         documents.push(
-          ...withSections(refBruts, refDecoupe)
+          ...emprunt.documents
             .filter((doc) => doc.rubriques.length > 0)
             .map((doc) => ({ ...doc, emprunte: reference })),
         );
@@ -798,12 +796,7 @@ export function pageRoutes(pool) {
           })
         : [];
       const genericGroup = alternatives.groupe;
-      const sans = lireSans(req.query.sans ?? '');
       const deglutitionDemandee = req.query.deglutition === '1';
-      const profils = await excipientsDe(pool, cisDesAlternatives(alternatives.categories)).catch((err) => {
-        console.error('[excipients] alternatives indisponibles pour', cis, err.message);
-        return null;
-      });
       const parExcipient = profils
         ? filtrerAlternatives(alternatives.categories, profils, sans,
           new Set((excipients?.presents ?? []).map((present) => present.id)), product.voies_administration)
@@ -815,10 +808,9 @@ export function pageRoutes(pool) {
       if (parExcipient?.aVerifier.length) {
         categoriesFiltrees.push({ cle: 'A_VERIFIER', lignes: parExcipient.aVerifier });
       }
-      const mentions = await administrationDe(pool, cisDesAlternatives(categoriesFiltrees)).catch((err) => {
-        console.error('[administration] alternatives indisponibles pour', cis, err.message);
-        return null;
-      });
+      const mentions = sans.length
+        ? await mentionsDe(pool, cis, cisDesAlternatives(categoriesFiltrees))
+        : selection.mentions;
       const deglutition = mentions ? filtrerDeglutition(categoriesFiltrees, mentions, deglutitionDemandee) : null;
       const filtreIndisponible = Boolean(alternatives.indisponible || (sans.length && !profils)
         || (deglutitionDemandee && !mentions));

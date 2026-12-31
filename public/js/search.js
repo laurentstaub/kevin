@@ -194,3 +194,14 @@ if (form && input && dropdown && list) {
     input.select();
   });
 }
+
+// Les produits arrivent avant l'aperçu. Reprendre son compteur dans le
+// filtre sans seconde requête. Sans JS, le total reste lisible sur l'aperçu.
+const lienDocuments = document.querySelector('#results .filtre-ailleurs');
+const compteDocuments = document.querySelector('#results [data-apercu] .groupe-titre .compte');
+if (lienDocuments && compteDocuments && !lienDocuments.querySelector('.filtre-compte')) {
+  const compteur = document.createElement('span');
+  compteur.className = 'filtre-compte';
+  compteur.textContent = compteDocuments.textContent;
+  lienDocuments.append(compteur);
+}

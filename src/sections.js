@@ -74,7 +74,7 @@ export function organiser(rubriques, etats) {
 }
 
 /** Rubriques d'une spécialité, par type de document. */
-export async function getSections(pool, cis) {
+export async function lireSections(pool, cis) {
   const [rubriques, etats] = await Promise.all([
     pool.query(
       `SELECT document_type, position, numero, libelle, profondeur, canonical, html, texte
@@ -98,7 +98,7 @@ export async function getSections(pool, cis) {
     }),
   ]);
 
-  return organiser(rubriques.rows, etats.rows);
+  return { decoupe: organiser(rubriques.rows, etats.rows), lignes: rubriques.rows };
 }
 
 /** Entrées de sommaire d'un document découpé, plan entier. */

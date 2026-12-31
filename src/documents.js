@@ -86,13 +86,14 @@ export function nettoyerFicheInfo(html) {
 }
 
 /** Documents officiels d'une spécialité, HTML assaini ici : aucune vue ne reçoit de HTML brut. */
-export async function getDocuments(pool, cis) {
+export async function getDocuments(pool, cis, decoupes = []) {
   const { rows } = await pool.query(
-    `SELECT code_cis, document_type, html_content, file_path, last_updated
+    `SELECT code_cis, document_type, file_path, last_updated,
+            CASE WHEN document_type = ANY($2::text[]) THEN NULL ELSE html_content END AS html_content
      FROM dbpm.cis_documents
      WHERE code_cis = $1
      ORDER BY document_type, last_updated DESC`,
-    [cis],
+    [cis, decoupes],
   );
 
   const seen = new Set();
@@ -100,10 +101,11 @@ export async function getDocuments(pool, cis) {
   return rows
     // Page d'erreur de la BDPM stockée comme document : « Le médicament demandé
     // n'existe pas dans la base » ne doit pas devenir un onglet Notice.
-    .filter((row) => !pageErreurStockee(row.html_content))
+    .filter((row) => decoupes.includes(row.document_type) || !pageErreurStockee(row.html_content))
     .map((row) => {
-      const propre = sanitizeDocument(row.html_content);
-      const { html, sections } = outline(
+      const decoupe = decoupes.includes(row.document_type);
+      const propre = decoupe ? '' : sanitizeDocument(row.html_content);
+      const { html, sections } = decoupe ? { html: '', sections: [] } : outline(
         row.document_type === 'main' ? nettoyerFicheInfo(propre) : propre, row.document_type);
       return {
         cis: row.code_cis,
@@ -118,7 +120,7 @@ export async function getDocuments(pool, cis) {
       };
     })
     // Rien à afficher : vide après assainissement et sans URL valide.
-    .filter((doc) => doc.html || doc.url)
+    .filter((doc) => decoupes.includes(doc.type) || doc.html || doc.url)
     // Une seule version par type : la plus récente (tri SQL last_updated DESC).
     .filter((doc) => !seen.has(doc.type) && seen.add(doc.type));
 }

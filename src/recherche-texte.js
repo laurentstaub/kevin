@@ -598,6 +598,24 @@ export async function chercherDansDocuments(pool, requete, options = {}) {
                       WHERE g.code_cis = t.code_cis AND g.type_generique = '0') AS princeps
        FROM trouve t
      ),
+     meilleur AS MATERIALIZED (
+       SELECT DISTINCT ON (signature)
+              signature, code_cis, document_type, position, numero, libelle, score
+       FROM enrichi ORDER BY signature, exact DESC, rang, princeps DESC, score DESC, code_cis
+     ),
+     -- Le CIS représentant départage les ex aequo. Le sélectionner avant
+     -- la pagination, puis limiter les agrégations coûteuses à cette page.
+     selection AS MATERIALIZED (
+       SELECT r.*, row_number() OVER (ORDER BY CASE WHEN $5::text IS NULL THEN 0 ELSE r.composants END,
+              r.clinique DESC, r.exact DESC, r.rang, r.score DESC, r.specialites DESC, b.code_cis) AS ordre
+       FROM resume r
+       JOIN meilleur b USING (signature)
+       JOIN dbpm.cis_bdpm m ON m.code_cis = b.code_cis
+       ORDER BY ordre LIMIT $2 OFFSET $3
+     ),
+     visible AS MATERIALIZED (
+       SELECT e.* FROM enrichi e JOIN selection r USING (signature)
+     ),
      -- Une entrée par rubrique et par molécule, portée par sa meilleure
      -- occurrence : le numéro affiché doit mener quelque part de précis. Le
      -- type de document fait partie de la clé : la rubrique 4 d'une notice
@@ -605,7 +623,7 @@ export async function chercherDansDocuments(pool, requete, options = {}) {
      par_rubrique AS (
        SELECT DISTINCT ON (signature, document_type, numero)
               signature, numero, libelle, code_cis, document_type, position, score, exact
-       FROM enrichi
+       FROM visible
        WHERE coalesce(numero, '') <> ''
        ORDER BY signature, document_type, numero, exact DESC, princeps DESC, score DESC, code_cis
      ),
@@ -645,22 +663,17 @@ export async function chercherDansDocuments(pool, requete, options = {}) {
        FROM (
          SELECT DISTINCT ON (code_cis, document_type, numero)
                 code_cis, document_type, numero, libelle, position, exact
-         FROM enrichi
+         FROM visible
          WHERE coalesce(numero, '') <> ''
          ORDER BY code_cis, document_type, numero, exact DESC, score DESC
        ) unique_rubrique
        GROUP BY code_cis
      ),
-     meilleur AS (
-       SELECT DISTINCT ON (signature)
-              signature, code_cis, document_type, position, numero, libelle, score
-       FROM enrichi ORDER BY signature, exact DESC, rang, princeps DESC, score DESC, code_cis
-     ),
      -- Meilleur passage de chaque spécialité : l'accordéon des dosages y mène.
      par_specialite AS MATERIALIZED (
        SELECT DISTINCT ON (code_cis) signature, code_cis,
               document_type || '-' || position AS ancre
-       FROM enrichi ORDER BY code_cis, exact DESC, rang, score DESC
+       FROM visible ORDER BY code_cis, exact DESC, rang, score DESC
      )
      SELECT page.*,
             -- Phrases par rubrique, pour la page affichée seulement (après le LIMIT) :
@@ -713,15 +726,13 @@ export async function chercherDansDocuments(pool, requete, options = {}) {
              FROM par_specialite p JOIN dbpm.cis_bdpm s ON s.code_cis = p.code_cis
              LEFT JOIN par_specialite_rubrique rs ON rs.code_cis = p.code_cis
              WHERE p.signature = r.signature) AS liste
-     FROM resume r
+     FROM selection r
      JOIN meilleur b USING (signature)
      LEFT JOIN chapeau c USING (signature)
      JOIN dbpm.cis_bdpm m ON m.code_cis = b.code_cis
      JOIN docs.rcp_sections bt
        ON bt.code_cis = b.code_cis AND bt.document_type = b.document_type AND bt.position = b.position, q
-     ORDER BY CASE WHEN $5::text IS NULL THEN 0 ELSE r.composants END,
-              r.clinique DESC, r.exact DESC, r.rang, r.score DESC, r.specialites DESC, b.code_cis
-     LIMIT $2 OFFSET $3
+     ORDER BY r.ordre
      ) AS page, q`,
     // Une ligne de plus pour savoir s'il existe une page suivante.
     [rubrique, limite + 1, decalage, exacte, molecule, phrases, ...tq.params],

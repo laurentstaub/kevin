@@ -516,6 +516,81 @@ describe('API', { skip }, () => {
     });
   }
 
+  for (const encodage of ['gzip', 'identity']) {
+    it('livre les produits avant la fin du plein texte en ' + encodage, async () => {
+      const attente = Promise.withResolvers();
+      const serveur = createApp({
+        async query(sql, params) {
+          if (sql.includes('tout AS MATERIALIZED')) await attente.promise;
+          return pool.query(sql, params);
+        },
+      }).listen(0, '127.0.0.1');
+      try {
+        await new Promise(resolve => serveur.once('listening', resolve));
+        const reponse = await fetch('http://127.0.0.1:' + serveur.address().port + '/search?q=aspirine', {
+          headers: { 'Accept-Encoding': encodage }, signal: AbortSignal.timeout(8000),
+        });
+        assert.equal(reponse.headers.get('content-encoding'), encodage === 'gzip' ? 'gzip' : null);
+        const flux = reponse.body.pipeThrough(new TextDecoderStream()).getReader();
+        let html = '';
+        while (!html.includes('resultat-produit')) {
+          const { value, done } = await flux.read();
+          assert.equal(done, false);
+          html += value;
+        }
+        assert.doesNotMatch(html, /trouvailles|<\/html>/);
+        attente.resolve();
+        for (;;) {
+          const { value, done } = await flux.read();
+          if (done) break;
+          html += value;
+        }
+        assert.match(html, /data-apercu.*trouvailles.*<\/html>/s);
+      } finally {
+        attente.resolve();
+        serveur.close();
+      }
+    });
+  }
+
+  it('conserve les produits si le plein texte échoue', async () => {
+    const degrade = createApp({
+      async query(sql, params) {
+        if (sql.includes('tout AS MATERIALIZED')) throw new Error('panne simulée');
+        return pool.query(sql, params);
+      },
+    });
+    const res = await request(degrade).get('/search?q=aspirine').expect(200);
+    assert.match(res.text, /resultat-produit.*momentanément indisponible.*<\/html>/s);
+  });
+
+  it('réutilise les rubriques pour la bande et conserve le HTML complet pour l’API', async () => {
+    const lectures = [];
+    const suivi = createApp({
+      query(sql, params) {
+        if (sql.includes('FROM docs.rcp_sections') && params[0] === '61111111') lectures.push(sql);
+        return pool.query(sql, params);
+      },
+    });
+    const fiche = await request(suivi).get('/product/61111111').expect(200);
+    assert.match(fiche.text, /id="rcp-5"/);
+    assert.equal(lectures.length, 1);
+    const api = await request(suivi).get('/api/product/61111111/documents/rcp').expect(200);
+    assert.ok(api.body.html.length > 0);
+  });
+
+  it('conserve le repli assaini si le découpage est inaccessible', async () => {
+    const degrade = createApp({
+      async query(sql, params) {
+        if (sql.includes('ORDER BY document_type, position')) throw new Error('découpage indisponible');
+        return pool.query(sql, params);
+      },
+    });
+    const res = await request(degrade).get('/product/61111111').expect(200);
+    assert.match(res.text, /1 comprimé\./);
+    assert.doesNotMatch(res.text, /alert\(1\)|javascript:x|id="rcp-5"/);
+  });
+
   it('revient aux premiers résultats si la page demandée est vide, filtres conservés', async () => {
     for (const page of [2, 5, 99999]) {
       const res = await request(app).get('/documents?q=QT&molecule=fluindione&rubrique=4.5&page=' + page).expect(302);
