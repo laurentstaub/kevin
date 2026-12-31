@@ -5,7 +5,8 @@ import request from 'supertest';
 import { config } from '../../src/config.js';
 import path from 'node:path';
 import { ROOT } from '../../src/config.js';
-import { https, compresser, statiques } from '../../src/middleware.js';
+import { instrumenter } from '../../src/mesures.js';
+import { errorHandler, https, compresser, statiques } from '../../src/middleware.js';
 
 const app = () => {
   const application = express();
@@ -99,4 +100,27 @@ describe('feuilles de style et scripts', () => {
     await request(servir(true)).get('/css/..%2F..%2Fsrc%2Fconfig.js').expect(404);
     await request(servir(true)).get('/css/absent.css').expect(404);
   });
+});
+
+it('compte les appels par requête sans journaliser ni recherche ni message sensible', async contexte => {
+  const lignes = [];
+  for (const methode of ['log', 'error']) contexte.mock.method(console, methode, (...args) => lignes.push(args.join(' ')));
+  const application = express();
+  const pool = instrumenter(application, { query: async () => ({ rows: [] }) });
+  application.get('/api/test/:id', async (req, res) => {
+    await pool.query('SELECT 1');
+    if (req.query.q) {
+      await pool.query('SELECT 2');
+      throw new Error(req.query.q);
+    }
+    res.sendStatus(200);
+  });
+  application.use(errorHandler);
+  await Promise.all([
+    request(application).get('/api/test/confidentiel?q=prive').expect(500),
+    request(application).get('/api/test/confidentiel').expect(200),
+  ]);
+  assert.doesNotMatch(lignes.join(' '), /prive|confidentiel/);
+  assert.match(lignes.join(' '), /500 \d+ ms 2 appels/);
+  assert.match(lignes.join(' '), /200 \d+ ms 1 appels/);
 });

@@ -163,6 +163,9 @@ export function withSections(documents, parType) {
       statut: decoupe.statut,
       manquantes: decoupe.manquantes,
       source: decoupe.source,
+      revision: decoupe.revision,
+      verification: decoupe.verification,
+      echec: decoupe.echec,
     };
   });
 
@@ -186,6 +189,9 @@ export function withSections(documents, parType) {
       statut: decoupe.statut,
       manquantes: decoupe.manquantes,
       source: decoupe.source,
+      revision: decoupe.revision,
+      verification: decoupe.verification,
+      echec: decoupe.echec,
     }));
 
   // Porteur vide une fois découpé : son lien est repris par les documents dérivés.

@@ -669,9 +669,11 @@ async function libellesAtc(pool, codes) {
  * @param {string[]} elements  sortie de reconnaitreMedicaments
  */
 export async function chercherInteractions(pool, elements) {
-  const retenus = elements.slice(0, MEDICAMENTS_MAX);
+  if (elements.length > MEDICAMENTS_MAX) throw new RangeError('Trop de médicaments');
+  const { rows: [version] } = await pool.query('SELECT max(parsed_at)::text AS date FROM docs.document_parse');
+  const retenus = elements;
   // Une partie sans RCP d'abord : « alcool » trouverait sinon les antiseptiques à l'éthanol.
-  const resolus = await Promise.all(retenus.map((element) => memoriser(`m:${element}`,
+  const resolus = await Promise.all(retenus.map((element) => memoriser(`m:${version.date}:${element}`,
     async () => partieHorsRcp(element) ?? resoudre(pool, element))));
   const medicaments = resolus.filter(Boolean);
   const inconnus = retenus.filter((_, i) => !resolus[i]);
@@ -680,7 +682,7 @@ export async function chercherInteractions(pool, elements) {
   for (let i = 0; i < medicaments.length; i += 1) {
     for (let j = i + 1; j < medicaments.length; j += 1) couples.push([medicaments[i], medicaments[j]]);
   }
-  const lire = (a, b) => memoriser(`s:${a.element}>${b.element}`, () => sens(pool, a, b));
+  const lire = (a, b) => memoriser(`s:${version.date}:${a.element}>${b.element}`, () => sens(pool, a, b));
   const lus = await Promise.all(couples.map(([a, b]) => Promise.all([lire(a, b), lire(b, a)])));
   const classes = couples.map(([a, b]) => memesClasses(a, b));
   const libelles = await libellesAtc(pool, [...new Set(classes.flat())]).catch(() => new Map());

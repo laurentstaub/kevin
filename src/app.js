@@ -1,3 +1,4 @@
+import { instrumenter } from './mesures.js';
 import express from 'express';
 import path from 'node:path';
 import { readdirSync, statSync } from 'node:fs';
@@ -72,6 +73,7 @@ export function createApp(pool) {
     });
   }
 
+  if (process.env.MESURES_HTTP === '1') pool = instrumenter(app, pool);
   app.use('/api', apiRoutes(pool));
   app.use('/', pageRoutes(pool));
 

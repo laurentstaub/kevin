@@ -1,3 +1,4 @@
+import { candidats, publier, restaurer } from '../../src/publication-documents.js';
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import request from 'supertest';
@@ -31,6 +32,38 @@ describe('API', { skip }, () => {
 
   after(async () => {
     await pool?.end();
+  });
+
+  it('publie RCP et notice ensemble, ne réindexe pas à vide et restaure le dossier', async () => {
+    const cis = '61111111';
+    const cible = async () => (await candidats(pool, [cis]))[0];
+    const lire = async () => (await pool.query(`SELECT document_type, position, numero, libelle, profondeur,
+      canonical, html, texte, source, vecteur::text FROM docs.rcp_sections WHERE code_cis=$1 ORDER BY 1,2`, [cis])).rows;
+    const avant = await lire();
+    const ancien = await cible();
+    const doc = { hash: 'nouveau', version: 20, revision: '2026-01-01', html: '<p>Essai</p>' };
+    const paire = {
+      rcp: { ...doc, sections: avant.map(row => ({ ...row, texte: 'essai ' + row.texte })) },
+      notice: { ...doc, sections: [avant[0]] },
+    };
+    const lien = 'https://base-donnees-publique.medicaments.gouv.fr/medicament/61111111/extrait';
+    await assert.rejects(publier(pool, ancien, { ...paire, notice: { ...doc, sections: [] } }, lien), /Index incomplet/);
+    assert.deepEqual(await lire(), avant);
+    await publier(pool, ancien, paire, lien);
+    const actuel = await cible();
+    assert.equal(actuel.notice, doc.hash);
+    assert.ok(actuel.verifie_le);
+    assert.match((await lire()).at(-1).vecteur, /essai/);
+    const dates = async () => (await pool.query('SELECT parsed_at::text FROM docs.document_parse WHERE code_cis=$1 ORDER BY document_type', [cis])).rows;
+    const datesAvant = await dates();
+    await publier(pool, actuel, paire, lien);
+    assert.deepEqual(await dates(), datesAvant);
+    await assert.rejects(publier(pool, actuel, { ...paire, rcp: { ...paire.rcp, revision: '2025-01-01' } }, lien), /Recul/);
+    await assert.rejects(publier(pool, ancien, paire, lien), /modifié/);
+    await restaurer(pool, actuel);
+    assert.deepEqual(await lire(), avant);
+    assert.equal((await cible()).rcp, ancien.rcp);
+    await pool.query('DELETE FROM docs.suivi_documents WHERE code_cis=$1', [cis]);
   });
 
   it('complète uniquement les libellés absents et suit les éditions sans modifier les rattachements', async () => {
@@ -483,7 +516,28 @@ describe('API', { skip }, () => {
     });
   }
 
+  it('revient aux premiers résultats si la page demandée est vide, filtres conservés', async () => {
+    for (const page of [2, 5, 99999]) {
+      const res = await request(app).get('/documents?q=QT&molecule=fluindione&rubrique=4.5&page=' + page).expect(302);
+      const url = new URL(res.headers.location, 'http://localhost');
+      assert.equal(url.pathname, '/documents');
+      assert.deepEqual(Object.fromEntries(url.searchParams), { q: 'QT', molecule: 'fluindione', rubrique: '4.5' });
+    }
+  });
+
   describe('interactions', () => {
+    it('refuse une comparaison tronquée, y compris depuis la fiche', async () => {
+      const noms = ['aspirine', 'previscan', 'doliprane', 'kardegic', 'advil', 'spasfon'];
+      for (const query of [{ m: noms }, { m: noms[0], avec: noms.slice(1).join(',') }]) {
+        const res = await request(app).get('/interactions').query(query).expect(422);
+        assert.match(res.text, /Aucune interaction n’a été analysée/);
+        assert.match(res.text, /6 médicaments saisis/);
+        assert.match(res.text, /spasfon/);
+        assert.doesNotMatch(res.text, /class="paire"/);
+      }
+      await request(app).get('/interactions').query({ m: [...noms.slice(0, 5), 'aspirine'] }).expect(200);
+    });
+
     /** Champ de la rubrique 4.5 de la fiche : le CIS en `m`, la saisie en `avec`. */
     it('lit la rubrique 4.5 dans les deux sens, par la substance ou par la classe', async () => {
       const res = await request(app).get('/interactions?m=61111111&avec=previscan').expect(200);
@@ -834,7 +888,7 @@ describe('rendu des pages', { skip }, () => {
     ['/search?q=ab', 'requête trop courte'],
     ['/documents?q=aspirine', 'plein texte'],
     ['/documents?q=aspirine&rubrique=4.4', 'plein texte filtré'],
-    ['/documents?q=aspirine&page=2', 'plein texte, seconde page'],
+    ['/documents?q=aspirine&page=1', 'plein texte, première page explicite'],
   ];
 
   for (const [chemin, quoi] of PAGES) {

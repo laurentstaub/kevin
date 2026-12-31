@@ -7,11 +7,9 @@ import { ROOT, config } from '../src/config.js';
 import { createPool } from '../src/db.js';
 import { safeDocumentUrl } from '../src/sanitize.js';
 import { pdfEnDocuments } from '../src/pdf.js';
-import { splitDocument, PARSER_VERSION } from '../src/split.js';
+import { splitDocument } from '../src/split.js';
+import { VERSION_PDF } from '../src/renouvellement.js';
 import { verifierRcpPdf } from '../src/controle-pdf.js';
-
-// Révision PDF indépendante pour ne pas rejouer le HTML.
-const VERSION_PDF = PARSER_VERSION * 100 + 1;
 
 /**
  * Découpe en rubriques les RCP qui n'existent qu'en PDF EMA (procédure centralisée).
@@ -82,6 +80,17 @@ const pool = createPool({ statement_timeout: 0 });
 if (!SEC && !REPARER) await pool.query(await readFile(path.join(ROOT, 'sql', 'sections.sql'), 'utf8'));
 
 // ------------------------------------------------------------- documents
+
+// Un cache local antérieur à la dernière vérification ne doit jamais
+// écraser la version publiée, même lors d'une reconstruction complète.
+const verifies = new Map();
+const { rows: [schema] } = await pool.query("SELECT to_regclass('docs.suivi_documents') AS suivi");
+if (schema.suivi) {
+  const { rows } = await pool.query(`SELECT code_cis, source_hash FROM docs.document_parse
+    JOIN docs.suivi_documents USING(code_cis)
+    WHERE document_type='rcp' AND source='bdpm_pdf' AND empreintes->>'rcp'=source_hash`);
+  for (const row of rows) verifies.set(row.code_cis, row.source_hash);
+}
 
 const connu = new Map();
 if (!TOUT) {
@@ -304,6 +313,11 @@ for (const cible of cibles) {
   }
 
   const hash = empreinte(pdf.buffer);
+  if (verifies.has(cible.code_cis) && verifies.get(cible.code_cis) !== hash) {
+    console.warn('PDF différent de la version vérifiée, passer par npm run renouveler', cible.code_cis);
+    bilan.sautes += 1;
+    continue;
+  }
   if (connu.get(cible.code_cis) === `${hash}|${VERSION_PDF}`) {
     bilan.sautes += 1;
     continue;

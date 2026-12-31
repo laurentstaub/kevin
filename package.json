@@ -30,6 +30,7 @@
     "check-donnees": "node scripts/check-donnees.js",
     "actualiser-ansm": "node scripts/actualiser-ansm.js",
     "maintenance": "node scripts/maintenance.js",
+    "renouveler": "node scripts/renouveler-documents.js",
     "actualiser-atc": "node scripts/actualiser-atc.js",
     "actualiser-bdpm": "node scripts/actualiser-bdpm.js",
     "comparer-ia": "node scripts/comparer-ia.js",

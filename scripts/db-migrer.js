@@ -30,6 +30,9 @@ const depart = Date.now();
 
 try {
   await client.query(sql);
+  if (fichier === 'sections.sql') {
+    await client.query(await readFile(path.join(ROOT, 'sql', 'suivi-documents.sql'), 'utf8'));
+  }
   console.log(`✓ terminé en ${Math.round((Date.now() - depart) / 1000)} s`);
 } catch (err) {
   console.error(`✗ échec : ${err.message}`);

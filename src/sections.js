@@ -36,6 +36,9 @@ export function organiser(rubriques, etats) {
       manquantes: etat.manquantes ?? [],
       source: etat.source,
       parsedAt: etat.parsed_at ?? null,
+      revision: etat.revision,
+      verification: etat.verifie_le,
+      echec: Boolean(etat.erreur),
     });
   }
 
@@ -81,11 +84,18 @@ export async function getSections(pool, cis) {
       [cis],
     ),
     pool.query(
-      `SELECT document_type, statut, manquantes, source, parsed_at
-       FROM docs.document_parse
+      `SELECT p.document_type, statut, manquantes, source, parsed_at, s.erreur,
+         CASE WHEN s.empreintes->>p.document_type=p.source_hash THEN s.verifie_le END AS verifie_le,
+         CASE WHEN s.empreintes->>p.document_type=p.source_hash THEN s.revisions->>p.document_type END AS revision
+       FROM docs.document_parse p LEFT JOIN docs.suivi_documents s USING(code_cis)
        WHERE code_cis = $1`,
       [cis],
-    ),
+    ).catch(err => {
+      // Pendant une transition de schéma, garder les rubriques disponibles.
+      if (err.code !== '42P01') throw err;
+      return pool.query(`SELECT document_type, statut, manquantes, source, parsed_at
+        FROM docs.document_parse WHERE code_cis=$1`, [cis]);
+    }),
   ]);
 
   return organiser(rubriques.rows, etats.rows);

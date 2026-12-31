@@ -463,8 +463,14 @@ block content
             )
               //- Ligne de service unique : date, provenance, lien officiel, commande.
               p.document-meta
-                if doc.lastUpdated
-                  span Mis à jour le #{new Date(doc.lastUpdated).toLocaleDateString('fr-FR')}
+                if doc.revision
+                  span ANSM du #{doc.revision.split('-').reverse().join('/')}
+                if doc.verification
+                  span Vérifié le #{new Date(doc.verification).toLocaleDateString('fr-FR')}
+                else if doc.lastUpdated
+                  span Importé le #{new Date(doc.lastUpdated).toLocaleDateString('fr-FR')}
+                if doc.echec
+                  span Échec du dernier contrôle
                 if doc.source === 'bdpm_pdf'
                   span Texte reconstruit depuis le PDF européen
                 if doc.url

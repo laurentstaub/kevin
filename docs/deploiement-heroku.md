@@ -250,7 +250,32 @@ aucune table permanente. Pour lancer les traitements en écriture, utiliser
   attente sont indexés. Un PDF en 404 est signalé puis retenté. Les paires
   RCP et notice complètes sont copiées vers le poste local par lots de dix
   si le CIS et le nom concordent et si les documents locaux sont absents.
-  Les versions déjà présentes ne sont pas renouvelées par cette commande.
+- Le renouvellement des paires existantes suit ce rapatriement. La commande
+  `npm run renouveler` simule le lot. Elle nécessite Heroku CLI et `pdftotext`.
+  La maintenance en écriture initialise `sql/suivi-documents.sql` sur les deux bases.
+  `npm run db:sections` inclut ce schéma sur une installation neuve.
+- Le lundi, au plus 1 100 spécialités commercialisées sont examinées en 50 minutes
+  de lancement de requêtes. Le débit réel dépend de la BDPM et de l’EMA.
+  Les versions sans contrôle sont classées par ancienneté du découpage.
+  Les paires vérifiées redeviennent éligibles après 84 jours, les échecs après
+  6 jours. Un cinquième du plafond est réservé aux échéances déjà atteintes.
+  `npm run check-donnees` signale par source les versions sans vérification,
+  les contrôles de plus de 90 jours et les échecs. Le délai cible reste à surveiller.
+- Pour examiner une paire, lancer `npm run renouveler -- --cis 60234100`.
+  Le relevé marque les numéros ajoutés (+), retirés (-) et les textes modifiés (~).
+  `--limite 20` borne un lot. Avec `--appliquer`, les deux bases reçoivent
+  les mêmes documents dans deux transactions distinctes, Heroku puis le poste local.
+  En cas d’interruption entre les deux, relancer le CIS explicitement.
+  `--local` limite la commande à incidents_json. Le script lit les PDF à nouveau
+  même si le lien est stable. Une empreinte et une version de découpage identiques
+  évitent la réindexation. La simulation ne teste pas les contraintes d’écriture.
+- La dernière paire remplacée est conservée dans `docs.repli_documents`.
+  Pour revenir à cette paire, utiliser
+  `npm run renouveler -- --cis 60234100 --restaurer --appliquer`.
+  Cette opération consomme la sauvegarde, rétablit les rubriques et suspend
+  la rotation de ce CIS. Après examen, une publication explicite par CIS le réactive.
+  Vérifier la concordance des empreintes et des rubriques avant le transfert mensuel.
+  Ne pas remplacer les tables de suivi par une ancienne copie.
 - `npm run actualiser-atc` simule le classement sur la base configurée.
   Avec `-- --appliquer`, chaque base est complétée par transaction.
   Le lecteur de `../00_dispomed/incident_scraper` (chemin configurable

@@ -109,7 +109,8 @@ CREATE TABLE dbpm.cis_documents (
   document_type varchar NOT NULL,
   html_content text,
   file_path text,
-  last_updated timestamp
+  last_updated timestamp,
+  UNIQUE(code_cis,document_type)
 );
 
 INSERT INTO dbpm.cis_bdpm

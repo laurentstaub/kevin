@@ -353,13 +353,16 @@ Pour relire une spécialité précise, y compris son PDF, utiliser par exemple
 `npm run actualiser-bdpm -- --cis 68288032 --appliquer`. Cette variante ciblée
 ne touche pas aux informations ANSM.
 
-La passe normale réutilise les documents déjà présents. Pour renouveler les
-sources existantes, `npm run collect-documents -- --renouveler --limit 100`
-inclut les RCP HTML de plus de 90 jours, à faire suivre de `npm run build-sections`.
-`npm run build-pdf-sections -- --renouveler` relit les liens et PDF de l’EMA.
-Utiliser `--cis` pour limiter les téléchargements. Ces commandes écrivent dans
-la base configurée. Le [guide de déploiement](docs/deploiement-heroku.md)
-précise l’ordre des opérations et la mise à jour indépendante de l’ANSM.
+La maintenance hebdomadaire contrôle aussi les paires RCP et notice déjà présentes.
+Pour comparer une spécialité sans écrire, utiliser
+`npm run renouveler -- --cis 60234100`. Ajouter `--appliquer` pour publier sur
+les deux bases après vérification des sources. Le [guide de maintenance](docs/deploiement-heroku.md#maintenance-commune)
+décrit la rotation, les erreurs et la restauration.
+
+Pour mesurer les temps de réponse et les appels à `pool.query`, démarrer avec
+`MESURES_HTTP=1`. Une ligne par réponse applicative indique la méthode,
+le patron de route, le statut HTTP, la durée et le compteur. Les appels directs
+sur un client réservé ne sont pas inclus. Les mesures sont désactivées par défaut.
 
 `npm run check-donnees` vérifie la collecte, le découpage, le classement ATC et la
 fraîcheur des sources. Le code de sortie vaut 1 en cas de rupture. Pour un bilan

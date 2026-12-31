@@ -133,6 +133,30 @@ try {
   if (pdf.atypiques.length) dire('alerte', 'Titres PDF à comparer à la source', pdf.atypiques.join('\n          '));
   if (pdf.sansTexte.length) dire('alerte', 'PDF sans RCP extrait, spécialités non commercialisées', pdf.sansTexte.join(', '));
 
+  const { rows: [schema] } = await pool.query("SELECT to_regclass('docs.suivi_documents') AS suivi");
+  if (!schema.suivi) dire('alerte', 'Suivi RCP et notices absent');
+  else {
+    const { rows } = await pool.query(`
+      WITH etat AS (
+        SELECT p.source, s.erreur,
+          CASE WHEN s.empreintes->>'rcp'=p.source_hash AND s.empreintes->>'notice'=n.source_hash
+            THEN s.verifie_le END AS date
+        FROM docs.document_parse p JOIN dbpm.cis_bdpm m USING(code_cis)
+        LEFT JOIN docs.document_parse n ON n.code_cis=p.code_cis AND n.document_type='notice'
+        LEFT JOIN docs.suivi_documents s ON s.code_cis=p.code_cis
+        WHERE p.document_type='rcp' AND m.etat_commercialisation='Commercialisée'
+      )
+      SELECT source, count(*)::int AS total, count(erreur)::int AS echecs,
+        count(*) FILTER (WHERE date IS NULL)::int AS inconnus,
+        count(*) FILTER (WHERE date < now()-interval '90 days')::int AS anciens
+      FROM etat GROUP BY source`);
+    for (const { source, total, echecs, anciens, inconnus } of rows) {
+      dire(echecs || anciens || inconnus ? 'alerte' : 'ok',
+        `${source} — ${total - inconnus - anciens}/${total} paires vérifiées depuis 90 jours`,
+        `${inconnus} sans contrôle de cette version, ${anciens} plus anciennes, ${echecs} derniers essais en échec`);
+    }
+  }
+
   // ---- 4. Depuis quand rien n'a été écrit ? ------------------------------
   // Seule la date de dernière écriture n'est pas masquée par une moyenne.
   const { rows: [dates] } = await pool.query(

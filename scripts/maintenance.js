@@ -75,6 +75,7 @@ try {
     for (const cible of [local, production]) lancer(cible, 'actualiser-ansm', ['--fichier', fichier, ...mode]);
   }
   await documents();
+  lancer(production, 'renouveler-documents');
   try {
     const source = await telechargerAtc();
     for (const cible of [local, production]) lancer(cible, 'actualiser-atc', ['--ans-stdin', ...mode], source);

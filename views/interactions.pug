@@ -69,91 +69,97 @@ block content
 
   main.corps
     h1.sr-only Interactions
-    +correction(corrige, saisie)
-    each inconnu in resultat.inconnus
-      p.inconnu Non reconnu : #{inconnu}
+    if depassement
+      p.inconnu(role="alert")
+        strong Aucune interaction n’a été analysée.
+        |  #{depassement.nombre} médicaments saisis. Limitez la recherche à #{depassement.maximum} médicaments et relancez-la.
+      p.saisie-complete= saisie
+    else
+      +correction(corrige, saisie)
+      each inconnu in resultat.inconnus
+        p.inconnu Non reconnu : #{inconnu}
 
-    if resultat.paires.length === 0
-      each medicament in resultat.medicaments
-        p= medicament.libelle
-      p.manque Il faut au moins deux médicaments reconnus.
+      if resultat.paires.length === 0
+        each medicament in resultat.medicaments
+          p= medicament.libelle
+        p.manque Il faut au moins deux médicaments reconnus.
 
-    each paire in resultat.paires
-      section.paire
-        h2.paire-titre
-          span.paire-noms
-            each medicament, index in [paire.a, paire.b]
-              if index
-                = ' × '
-              span.medicament-nom= medicament.libelle
-              if medicament.type !== 'substance' && (medicament.substances && medicament.substances.length)
-                span.medicament-dci= ' (' + medicament.substances.map(dci).join(' + ') + ')'
-          if !paire.libelleNiveau && paire.cite && !paire.ansm.length
-            span.niveau.niveau-aucun Mention dans les RCP · niveau non précisé
-          //- Plusieurs entrées ANSM : chacune porte son niveau et ses conditions.
-          if paire.libelleNiveau && paire.ansm.length <= 1
-            span.niveau(class=`niveau-${paire.niveau}`)= paire.libelleNiveau
-            if paire.niveauSource === 'ansm'
-              span.niveau-part selon le thésaurus de l'ANSM
-            if paire.minorite
-              //- Pas « RCP de acide… » : le nom entre parenthèses évite l'élision.
-              span.niveau-part selon #{paire.minorite.nb} RCP sur #{paire.minorite.sur} (#{paire.minorite.de})
-          else if !paire.ansm.length && !paire.cite && !paire.communes.length && !paire.memeClasse.length
-            span.niveau.niveau-aucun Aucune mention trouvée
-            span.niveau-part ce n'est pas une preuve d'absence : le RCP fait foi
-        if paire.communes.length
-          p.communes Même substance dans les deux : #{paire.communes.join(', ')}.
-        //- Même classe ATC de niveau 4 : un fait de classification, pas une
-        //- citation ; le RCP dit ensuite s'il y a interaction.
-        if paire.memeClasse.length
-          p.communes
-            | Même classe thérapeutique :
-            each classe, i in paire.memeClasse
-              |  
-              a(href=`/classe/${classe.code}`) #{classe.libelle} (#{classe.code})
-              if i < paire.memeClasse.length - 1
-                | ,
-            | .
-        //- Le thésaurus de l'ANSM, tel qu'il écrit le couple : niveau, mécanisme,
-        //- conduite à tenir. Son silence se dit aussi : l'ANSM n'a pas classé ce couple.
-        .ansm
-          if paire.ansm.length
-            each couple in paire.ansm
-              blockquote.citation.citation-ansm
-                if paire.ansm.length > 1 || paire.libelleNiveau !== couple.libelleNiveau
-                  span.niveau(class=`niveau-${couple.niveaux[0]}`)= couple.libelleNiveau
-                span.par #{phrase(couple.de)} + #{phrase(couple.avec)}
-                p= couple.mecanisme
-                if couple.conduite
-                  p.conduite= couple.conduite
-                footer Thésaurus des interactions médicamenteuses, ANSM, 15 septembre 2023
-          else
-            p.manque Thésaurus de l'ANSM (septembre 2023) : aucune entrée pour ce couple.
-        - const parlants = paire.sens.filter((s) => s.passages && s.passages.length > 0)
-        if parlants.length
-          .paire-sens(class=parlants.length === 1 ? 'paire-sens-un' : null)
-            each s in parlants
-              +sens(s)
-        +silence(paire.sens.filter((s) => !s.passages || s.passages.length === 0))
+      each paire in resultat.paires
+        section.paire
+          h2.paire-titre
+            span.paire-noms
+              each medicament, index in [paire.a, paire.b]
+                if index
+                  = ' × '
+                span.medicament-nom= medicament.libelle
+                if medicament.type !== 'substance' && (medicament.substances && medicament.substances.length)
+                  span.medicament-dci= ' (' + medicament.substances.map(dci).join(' + ') + ')'
+            if !paire.libelleNiveau && paire.cite && !paire.ansm.length
+              span.niveau.niveau-aucun Mention dans les RCP · niveau non précisé
+            //- Plusieurs entrées ANSM : chacune porte son niveau et ses conditions.
+            if paire.libelleNiveau && paire.ansm.length <= 1
+              span.niveau(class=`niveau-${paire.niveau}`)= paire.libelleNiveau
+              if paire.niveauSource === 'ansm'
+                span.niveau-part selon le thésaurus de l'ANSM
+              if paire.minorite
+                //- Pas « RCP de acide… » : le nom entre parenthèses évite l'élision.
+                span.niveau-part selon #{paire.minorite.nb} RCP sur #{paire.minorite.sur} (#{paire.minorite.de})
+            else if !paire.ansm.length && !paire.cite && !paire.communes.length && !paire.memeClasse.length
+              span.niveau.niveau-aucun Aucune mention trouvée
+              span.niveau-part ce n'est pas une preuve d'absence : le RCP fait foi
+          if paire.communes.length
+            p.communes Même substance dans les deux : #{paire.communes.join(', ')}.
+          //- Même classe ATC de niveau 4 : un fait de classification, pas une
+          //- citation ; le RCP dit ensuite s'il y a interaction.
+          if paire.memeClasse.length
+            p.communes
+              | Même classe thérapeutique :
+              each classe, i in paire.memeClasse
+                = ' '
+                a(href=`/classe/${classe.code}`) #{classe.libelle} (#{classe.code})
+                if i < paire.memeClasse.length - 1
+                  | ,
+              | .
+          //- Le thésaurus de l'ANSM, tel qu'il écrit le couple : niveau, mécanisme,
+          //- conduite à tenir. Son silence se dit aussi : l'ANSM n'a pas classé ce couple.
+          .ansm
+            if paire.ansm.length
+              each couple in paire.ansm
+                blockquote.citation.citation-ansm
+                  if paire.ansm.length > 1 || paire.libelleNiveau !== couple.libelleNiveau
+                    span.niveau(class=`niveau-${couple.niveaux[0]}`)= couple.libelleNiveau
+                  span.par #{phrase(couple.de)} + #{phrase(couple.avec)}
+                  p= couple.mecanisme
+                  if couple.conduite
+                    p.conduite= couple.conduite
+                  footer Thésaurus des interactions médicamenteuses, ANSM, 15 septembre 2023
+            else
+              p.manque Thésaurus de l'ANSM (septembre 2023) : aucune entrée pour ce couple.
+          - const parlants = paire.sens.filter((s) => s.passages && s.passages.length > 0)
+          if parlants.length
+            .paire-sens(class=parlants.length === 1 ? 'paire-sens-un' : null)
+              each s in parlants
+                +sens(s)
+          +silence(paire.sens.filter((s) => !s.passages || s.passages.length === 0))
 
-    details.methode
-      summary Méthode et classes recherchées
-      each medicament in resultat.medicaments
-        if (medicament.classes && medicament.classes.length) || medicament.type === 'hors-rcp'
-          p.medicament-classes
-            strong= medicament.libelle
-            if medicament.type === 'hors-rcp'
-              |  · Thésaurus de l’ANSM uniquement
-            if (medicament.classes && medicament.classes.length)
-              = ' · ' + medicament.classes.map((classe) => classe.nom).join(', ')
-      p.fiche-source
-        | Le thésaurus des interactions de l'ANSM est cité tel quel, dans sa
-        | version finale du 15 septembre 2023 : l'ANSM ne le met plus à jour et
-        | renvoie aux RCP. Dans les RCP, chaque médicament est cherché par le nom
-        | de sa substance, puis par sa classe telle que les RCP la nomment
-        | (« AINS », « anticoagulants oraux ») ; les classes sont les groupes du
-        | thésaurus, repris tels quels. Une absence de mention n'est donc pas une
-        | absence d'interaction. Le RCP fait foi.
+      details.methode
+        summary Méthode et classes recherchées
+        each medicament in resultat.medicaments
+          if (medicament.classes && medicament.classes.length) || medicament.type === 'hors-rcp'
+            p.medicament-classes
+              strong= medicament.libelle
+              if medicament.type === 'hors-rcp'
+                |  · Thésaurus de l’ANSM uniquement
+              if (medicament.classes && medicament.classes.length)
+                = ' · ' + medicament.classes.map((classe) => classe.nom).join(', ')
+        p.fiche-source
+          | Le thésaurus des interactions de l'ANSM est cité tel quel, dans sa
+          | version finale du 15 septembre 2023 : l'ANSM ne le met plus à jour et
+          | renvoie aux RCP. Dans les RCP, chaque médicament est cherché par le nom
+          | de sa substance, puis par sa classe telle que les RCP la nomment
+          | (« AINS », « anticoagulants oraux ») ; les classes sont les groupes du
+          | thésaurus, repris tels quels. Une absence de mention n'est donc pas une
+          | absence d'interaction. Le RCP fait foi.
 
 block scripts
   script(src=`/js/search.js?v=${v}` defer)

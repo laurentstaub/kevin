@@ -11,6 +11,7 @@ const FICHIERS = [
   ['tests', 'fixtures.sql'],
   ['sql', 'setup.sql'],
   ['sql', 'sections.sql'],
+  ['sql', 'suivi-documents.sql'],
   ['sql', 'recherche.sql'],
   ['tests', 'fixtures-docs.sql'],
 ];

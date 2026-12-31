@@ -23,7 +23,7 @@ const PAGES = [
   ['/search?q=ab', 'requête trop courte'],
   ['/documents?q=aspirine', 'plein texte'],
   ['/documents?q=aspirine&rubrique=4.4', 'plein texte filtré'],
-  ['/documents?q=aspirine&page=2', 'plein texte, seconde page'],
+  ['/documents?q=aspirine&page=1', 'plein texte, première page explicite'],
   ['/documents?q=ab', 'plein texte, requête trop courte'],
   // Hors production, une fiche non relue se prévisualise.
   ['/fiches', 'index des fiches'],
@@ -40,6 +40,10 @@ describe('rendu des pages, de bout en bout', () => {
       assert.match(res.text, /<\/html>/, 'la page est rendue jusqu’au bout');
     });
   }
+
+  it('redirige une page vide vers la première', async () => {
+    await request(app).get('/documents?q=aspirine&page=2').expect(302).expect('Location', '/documents?q=aspirine');
+  });
 
   it('une fiche inconnue est une 404', async () => {
     await request(app).get('/fiches/inconnue').expect(404);

@@ -184,6 +184,8 @@ export async function getExcipients(pool, cis) {
  */
 export async function excipientsDe(pool, cisListe) {
   if (cisListe.length === 0) return new Map();
+  // OFFSET 0 garde les motifs à l'extérieur de la boucle PostgreSQL.
+  // Chaque expression régulière est alors réutilisée sur tout le lot.
   const { rows } = await pool.query(
     `WITH t AS (
        SELECT code_cis,
@@ -192,12 +194,18 @@ export async function excipientsDe(pool, cisListe) {
        FROM docs.rcp_sections
        WHERE code_cis = ANY($1::text[]) AND numero IN ('2', '6.1') AND document_type <> 'notice'
        GROUP BY code_cis
+     ), textes AS MATERIALIZED (
+       SELECT code_cis, coalesce(liste ~ '[[:alnum:]]', false) AS lu,
+         coalesce(liste, '') || ' ' || coalesce(substring(r2 from 'effets? notoires?.*'), '') AS contenu
+       FROM t
+     ), trouves AS MATERIALIZED (
+       SELECT t.code_cis, array_agg(e.id ORDER BY e.ordre) AS presents
+       FROM unnest($2::text[], $3::text[]) WITH ORDINALITY AS e(id, motif, ordre)
+       CROSS JOIN LATERAL (SELECT code_cis FROM textes WHERE contenu ~ e.motif OFFSET 0) t
+       GROUP BY t.code_cis
      )
-     SELECT t.code_cis, coalesce(t.liste ~ '[[:alnum:]]', false) AS lu,
-            ARRAY(SELECT e.id FROM unnest($2::text[], $3::text[]) AS e(id, motif)
-                  WHERE coalesce(t.liste, '') || ' '
-                        || coalesce(substring(t.r2 from 'effets? notoires?.*'), '') ~ e.motif) AS presents
-     FROM t`,
+     SELECT code_cis, lu, coalesce(presents, '{}') AS presents
+     FROM textes LEFT JOIN trouves USING(code_cis)`,
     [cisListe, EXCIPIENTS.map((excipient) => excipient.id), EXCIPIENTS.map(motifExcipient)],
   );
   return new Map(rows.map((row) => [row.code_cis, { lu: row.lu, presents: new Set(row.presents) }]));

@@ -160,7 +160,7 @@ export function notFound(req, res) {
 // eslint-disable-next-line no-unused-vars -- Express identifie le handler d'erreur à ses 4 arguments
 export function errorHandler(err, req, res, next) {
   const status = err.status ?? 500;
-  if (status >= 500) console.error('[erreur]', req.method, req.originalUrl, err);
+  if (status >= 500) console.error('[erreur]', req.method, req.route?.path ?? 'inconnue', status, err.name);
 
   if (res.headersSent) return;
 

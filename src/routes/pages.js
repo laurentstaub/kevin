@@ -50,7 +50,7 @@ import { signaletique } from '../signaletique.js';
 import { getEvaluation, resumerEvaluation } from '../has.js';
 import {
   chercherDansDocuments, comparerSecabilite, lireRubrique, extraitDeRubrique, rechercheAbsente, motsTrouves,
-  APERCU, COLONNES, PAR_PAGE, MINIMUM_CIBLE,
+  APERCU, COLONNES, PAR_PAGE, MOLECULES_MAX, MINIMUM_CIBLE,
 } from '../recherche-texte.js';
 import { estImportation, referenceNationale } from '../imports.js';
 import { productLinks } from '../links.js';
@@ -433,7 +433,14 @@ export function pageRoutes(pool) {
         .filter((nom) => typeof nom === 'string');
       const elements = [...new Set(bruts
         .map((nom) => nom.slice(0, 60).split(/\s+/).map(normaliser).filter(Boolean).join(' '))
-        .filter(Boolean))].slice(0, MEDICAMENTS_MAX);
+        .filter(Boolean))];
+      if (elements.length > MEDICAMENTS_MAX) {
+        return res.status(422).render('interactions', {
+          title: 'Trop de médicaments · Médipile',
+          saisie: bruts.join(' + '),
+          depassement: { nombre: elements.length, maximum: MEDICAMENTS_MAX },
+        });
+      }
       if (elements.length < 2) {
         // Depuis la 4.5 de la fiche, champ vide ou illisible : retour à la fiche.
         const cis = elements.find((element) => /^\d{8}$/.test(element));
@@ -479,16 +486,20 @@ export function pageRoutes(pool) {
 
       let panne = null;
       const vide = { resultats: [], total: 0, borne: false, decalage: 0, suite: false };
+      const premiere = () => res.redirect(lien(etat, { page: 1 }));
+      if (!Number.isSafeInteger((page - 1) * PAR_PAGE)) return premiere();
       if (etat.molecule && !rubrique && !etat.brut && questionSecabilite(query.raw)) {
         const comparaison = await comparerSecabilite(pool, etat.molecule, page, etat.question).catch((err) => {
           panne = messagePanne(err);
           return null;
         });
+        if (page > 1 && comparaison && !comparaison.lignes.length) return premiere();
         return res.render('documents', {
           etat, title: titre(etat), query: query.raw, rubrique, page, parPage: PAR_PAGE,
           comparaison, documents: vide, panne, notice: null,
         });
       }
+      if ((page - 1) * PAR_PAGE >= MOLECULES_MAX) return premiere();
       const chercher = (phrases) => chercherDansDocuments(pool, query.raw, {
         rubrique, molecule: etat.molecule, phrases, limite: PAR_PAGE, decalage: (page - 1) * PAR_PAGE,
       });
@@ -512,6 +523,9 @@ export function pageRoutes(pool) {
           })
           : null,
       ]);
+
+      // Une page vide ne dit rien du contenu des pages précédentes.
+      if (page > 1 && !panne && !documents.resultats.length) return premiere();
 
       // Rubrique choisie par l'IA et vide : elle s'est trompée de rubrique, pas de
       // question. Même recherche sur tout le document, URL honnête. Sauf produit
