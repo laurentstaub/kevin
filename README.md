@@ -432,16 +432,18 @@ découpé du tout.
 
 ## Tests
 
-Runner natif de Node — aucune dépendance de test à part `supertest`.
+Les tests utilisent le runner natif de Node, Supertest pour HTTP et Playwright Core pour piloter Chrome.
 
 ```bash
 npm run test:unit    # sans base
-npm test             # tout ; l'intégration s'ignore si TEST_DATABASE_URL est absent
+npm test             # tests unitaires et intégration si TEST_DATABASE_URL est défini
 ```
 
 L'intégration demande une base PostgreSQL dédiée, avec les extensions
 `unaccent` et `pg_trgm` disponibles. Elle est **vidée à chaque passage** :
-jamais la base de développement.
+jamais la base de développement. Avant de recharger les schémas, le script
+vérifie que le nom réel de la base contient le mot `test` isolé par des
+tirets bas ou en début ou fin de nom, comme `bdpm_test`.
 
 ```bash
 createdb bdpm_test
@@ -450,7 +452,7 @@ TEST_DATABASE_URL=postgres://$(whoami)@localhost:5432/bdpm_test node --test test
 
 Chaque suite recharge tout, dans cet ordre (`tests/integration/base.js`) :
 `tests/fixtures.sql` (schémas `dbpm` et `ref`, suppression de `docs`),
-`sql/setup.sql`, `sql/sections.sql`, `sql/recherche.sql` (schéma `docs`,
+`sql/setup.sql`, `sql/sections.sql`, `sql/suivi-documents.sql`, `sql/recherche.sql` (schéma `docs`,
 configuration `french_nu`, tels qu'en production), puis `tests/fixtures-docs.sql`
 (rubriques de RCP : excipients, interactions, plein texte). Aucune donnée BDPM
 réelle : une mise à jour mensuelle de la base ne peut pas casser les tests.
@@ -459,6 +461,31 @@ Les tables de `tests/fixtures.sql` reprennent les colonnes de la base réelle.
 Quand le code se met à lire une colonne ou une table que le jeu de test n'a pas,
 la fiche produit renvoie 500 en intégration : comparer avec
 `psql -d incidents_json -c "\d dbpm.<table>"` et réaligner.
+
+### Contrôles GitHub Actions
+
+Le [workflow de contrôle](.github/workflows/controles.yml) tourne à chaque
+push sur `main`, pour les pull requests vers `main` et sur lancement manuel
+dans l’onglet Actions. Il utilise Node 26, une base PostgreSQL 16 éphémère
+et le Chrome de la machine de test. Il ne demande aucun secret et ne déploie rien.
+
+Pour reproduire le contrôle à partir d’une copie propre avec Chrome installé,
+après avoir créé la base dédiée ci-dessus, exécuter dans cet ordre
+
+```bash
+npm ci
+npm run lint
+npm run test:unit
+TEST_DATABASE_URL=postgres://$(whoami)@localhost:5432/bdpm_test npm run test:ci
+```
+
+La dernière commande lance successivement l’intégration et les parcours Chrome.
+Elle échoue si la connexion manque, si une suite est vide ou si un test est
+ignoré ou en attente. Les parcours vérifient le compteur de l’aperçu documentaire,
+le filtre de la fiche, le sommaire mobile et les résultats sans JavaScript.
+
+Le banc des 60 questions et `npm run check-donnees` dépendent du catalogue réel.
+Ils restent séparés de cette vérification sur données figées.
 
 ## Licence
 

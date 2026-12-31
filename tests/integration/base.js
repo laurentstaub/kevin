@@ -17,6 +17,11 @@ const FICHIERS = [
 ];
 
 export async function chargerBase(pool) {
+  // Vérifier la cible effective avant le premier DROP SCHEMA des fixtures.
+  const { rows: [cible] } = await pool.query('SELECT current_database() AS nom');
+  if (!/(^|_)test(_|$)/i.test(cible.nom)) {
+    throw new Error('Chargement refusé hors d’une base de test dédiée (ex. bdpm_test).');
+  }
   for (const chemin of FICHIERS) {
     await pool.query(await readFile(path.join(ROOT, ...chemin), 'utf8'));
   }
