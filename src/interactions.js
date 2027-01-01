@@ -588,7 +588,8 @@ export async function sens(pool, a, b) {
             CASE WHEN public.f_unaccent(lower(s.texte)) ~ $2 THEN s.texte END AS texte
      FROM docs.rcp_sections s
      JOIN dbpm.cis_bdpm m ON m.code_cis = s.code_cis
-     WHERE s.code_cis = ANY($1::text[]) AND s.numero = '4.5' AND s.document_type = 'rcp'
+     WHERE s.code_cis = ANY($1::text[]) AND (s.numero = '4.5' OR s.numero LIKE '4.5.%')
+       AND s.document_type = 'rcp' AND s.texte ~ '[[:alnum:]]'
      ORDER BY length(m.denomination_medicament), s.code_cis, s.position`,
     [a.cis, source],
   );

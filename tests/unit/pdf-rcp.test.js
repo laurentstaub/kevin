@@ -54,3 +54,30 @@ describe('RCP européens', () => {
     assert.deepEqual(bilan.atypiques, ['5.2 « Propriétés pharmacodynamiques »']);
   });
 });
+
+it('Valdoxan conserve le paragraphe intercalé entre 5.2 et son titre', () => {
+  const texte = ['5.1 Propriétés pharmacodynamiques', 'A',
+    "5.2. Les données disponibles sur la sécurité d’emploi et l'efficacité dans le sous-groupe des",
+    'patients (± 18,3).Propriétés pharmacocinétiques', 'Absorption',
+    '5.3 Données de sécurité préclinique', 'C'].join('\n');
+  const section = decouper(versHtml(texte, 'rcp')).find(item => item.numero === '5.2');
+  assert.equal(section.libelle, 'Propriétés pharmacocinétiques');
+  assert.match(section.texte, /^Les données disponibles .*patients \(± 18,3\)\.\s+Absorption$/s);
+});
+
+it('ne valide un titre atypique que pour le PDF et le libellé contrôlés', () => {
+  const hash = '803c89997393709393f76008b044b7ee4b5d76ea';
+  const sections = [{ numero: '5.2', libelle: 'Propriétés pharmacodynamiques', texte: 'Texte' }];
+  assert.equal(verifierRcpPdf(sections, hash).confirmes.length, 1);
+  assert.equal(verifierRcpPdf(sections, 'nouvelle édition').atypiques.length, 1);
+  sections[0].libelle += ' suite';
+  assert.equal(verifierRcpPdf(sections, hash).atypiques.length, 1);
+});
+
+it('un sous-titre vide ou le numéro 4.50 ne suffit pas à valider 4.5', () => {
+  const sections = [{ numero: '4.5', libelle: 'Interactions', texte: '' },
+    { numero: '4.50', texte: 'Texte' }, { numero: '4.5.1', texte: '—' }];
+  assert.ok(verifierRcpPdf(sections).erreurs.includes('4.5 vide'));
+  sections[2].texte = 'Texte';
+  assert.ok(!verifierRcpPdf(sections).erreurs.includes('4.5 vide'));
+});

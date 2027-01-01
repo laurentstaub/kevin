@@ -1,3 +1,5 @@
+import { sens } from '../../src/interactions.js';
+import { lireRubrique } from '../../src/recherche-texte.js';
 import { candidats, publier, restaurer } from '../../src/publication-documents.js';
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -601,6 +603,32 @@ describe('API', { skip }, () => {
   });
 
   describe('interactions', () => {
+    it('lit les sous-rubriques de 4.5 et pointe sur le passage trouvé sans doubler le RCP', async () => {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query(`UPDATE docs.rcp_sections SET texte='', html=''
+          WHERE code_cis='61111111' AND numero='4.5' AND document_type='rcp'`);
+        await client.query(`INSERT INTO docs.rcp_sections
+          (code_cis,document_type,position,numero,libelle,profondeur,canonical,html,texte,source)
+          SELECT '61111111','rcp',pos,num,'Titre',3,false,txt,txt,'bdpm_html' FROM (VALUES
+            (9,'4.5.1','+ Fluindione'), (10,'4.5.2','Bilirubine'), (11,'4.50','+ Metformine')
+          ) AS ajout(pos,num,txt)`);
+        const comparer = terme => sens(client, { libelle: 'Aspirine', cis: ['61111111'], termes: [] },
+          { type: 'substance', libelle: terme, termes: [terme] });
+        const resultat = await comparer('fluindione');
+        assert.equal(resultat.rcp, 1);
+        assert.equal(resultat.citant, 1);
+        assert.equal(resultat.passages[0].exemple.ancre, 'rcp-9');
+        assert.equal((await comparer('metformine')).citant, 0);
+        const lecture = await lireRubrique(client, { molecule: 'aspirine upsa', rubrique: '4.5', requete: 'bilirubine' });
+        assert.ok(lecture.lignes.some(ligne => ligne.statut === 'trouve' && ligne.ancre === 'rcp-10'));
+      } finally {
+        await client.query('ROLLBACK');
+        client.release();
+      }
+    });
+
     it('refuse une comparaison tronquée, y compris depuis la fiche', async () => {
       const noms = ['aspirine', 'previscan', 'doliprane', 'kardegic', 'advil', 'spasfon'];
       for (const query of [{ m: noms }, { m: noms[0], avec: noms.slice(1).join(',') }]) {

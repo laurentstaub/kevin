@@ -59,7 +59,8 @@ export const COLONNES = [
  */
 export const PRIORITE = ['4.3', '4.2', '4.4', '4.5', '4.6', '4.8', '4.1', '5.1'];
 
-const RANG = `coalesce(array_position(ARRAY[${PRIORITE.map((numero) => `'${numero}'`).join(', ')}]::text[], s.numero), ${PRIORITE.length})
+const RANG = `coalesce(array_position(ARRAY[${PRIORITE.map((numero) => `'${numero}'`).join(', ')}]::text[],
+    CASE WHEN s.numero LIKE '4.5.%' THEN '4.5' ELSE s.numero END), ${PRIORITE.length})
   + CASE WHEN s.document_type = 'rcp' THEN 0 ELSE ${PRIORITE.length + 1} END`;
 
 /**
@@ -425,7 +426,7 @@ export async function lireRubrique(pool, { molecule, rubrique, requete }) {
      ),
      lues AS (
        SELECT f.code_cis, f.denomination, f.commercialise, f.nommee,
-              r.document_type, r.position, r.libelle, r.texte, r.html, r.vecteur,
+              r.document_type, r.position, r.libelle, r.texte, r.html, r.trouve,
               CASE
                 WHEN r.texte IS NOT NULL THEN md5(regexp_replace(r.texte, '\\s+', ' ', 'g'))
                 WHEN EXISTS (SELECT 1 FROM docs.rcp_sections d
@@ -434,12 +435,26 @@ export async function lireRubrique(pool, { molecule, rubrique, requete }) {
               END AS cle
        FROM retenues f
        LEFT JOIN LATERAL (
-         SELECT s.document_type, s.position, s.libelle, s.texte, s.html, s.vecteur
-         FROM docs.rcp_sections s
+         ${numero === '4.5' ? `
+         -- Les produits de contraste ont un titre 4.5 sans texte propre.
+         -- Lire toutes ses subdivisions en conservant la cible du passage.
+         SELECT s.document_type,
+                (array_agg(s.position ORDER BY (s.vecteur @@ q.tq) DESC, s.position))[1] AS position,
+                (array_agg(s.libelle ORDER BY s.position))[1] AS libelle,
+                string_agg(s.texte, ' ' ORDER BY s.position) AS texte,
+                string_agg(s.html, ' ' ORDER BY s.position) AS html,
+                bool_or(s.vecteur @@ q.tq) AS trouve
+         FROM docs.rcp_sections s CROSS JOIN q
+         WHERE s.code_cis = f.code_cis AND s.document_type <> 'notice'
+           AND (s.numero = $1 OR s.numero LIKE $1 || '.%')
+         GROUP BY s.document_type
+         ORDER BY (s.document_type = 'rcp') DESC LIMIT 1` : `
+         SELECT s.document_type, s.position, s.libelle, s.texte, s.html, s.vecteur @@ q.tq AS trouve
+         FROM docs.rcp_sections s CROSS JOIN q
          WHERE s.code_cis = f.code_cis AND s.document_type <> 'notice'
            AND (s.numero = $1 OR s.numero LIKE $1 || '.%')
          ORDER BY (s.document_type = 'rcp') DESC, (s.numero = $1) DESC, s.position
-         LIMIT 1
+         LIMIT 1`}
        ) r ON true
      ),
      redactions AS (
@@ -457,10 +472,10 @@ export async function lireRubrique(pool, { molecule, rubrique, requete }) {
             c.libelle, c.texte, c.html,
             (SELECT count(*) FROM lues)::int AS specialites,
             (SELECT count(*) FROM redactions)::int AS redactions,
-            c.vecteur @@ q.tq AS trouve,
-            CASE WHEN c.vecteur @@ q.tq THEN ${phraseSql('c.texte', 'q.tq', '$3')} END AS passage,
+            c.trouve AS trouve,
+            CASE WHEN c.trouve THEN ${phraseSql('c.texte', 'q.tq', '$3')} END AS passage,
             -- Texte court : cité entier, termes marqués partout.
-            CASE WHEN c.vecteur @@ q.tq AND length(c.texte) <= ${LECTURE_ENTIERE_MAX}
+            CASE WHEN c.trouve AND length(c.texte) <= ${LECTURE_ENTIERE_MAX}
                  THEN ts_headline('${LANGUE}', regexp_replace(c.texte, '\\s+', ' ', 'g'), q.tq, 'HighlightAll=true, ${MARQUES}') END AS entier
      FROM choisies c CROSS JOIN q
      -- La forme nommée d'abord (la plus courte des dénominations qui commencent

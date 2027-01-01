@@ -13,6 +13,17 @@
 //- @param {boolean} ciblee    recherche ciblée : les phrases remplacent les colonnes
 mixin resultatsDocuments(recherche, requete, resume, colonnes, rubrique, etat, lien, ciblee)
   - const cles = colonnes.map((colonne) => colonne[0])
+  -
+    const repartir = (rubriques) => {
+      const par = {};
+      const autres = [];
+      for (const rub of rubriques) {
+        const numero = rub.numero?.startsWith('4.5.') ? '4.5' : rub.numero;
+        if (rub.type !== 'notice' && cles.includes(numero) && !par[numero]) par[numero] = rub;
+        else autres.push(rub);
+      }
+      return { par, autres };
+    };
   - const large = !rubrique && !ciblee
   - const colonnesVues = large ? colonnes : []
   - const colspan = 1 + colonnesVues.length + (large ? 1 : 0)
@@ -52,10 +63,7 @@ mixin resultatsDocuments(recherche, requete, resume, colonnes, rubrique, etat, l
     each trouvaille in recherche.resultats
       -
         const rubriques = trouvaille.rubriques || [];
-        const par = Object.fromEntries(rubriques
-          .filter((rub) => rub.type !== 'notice')
-          .map((rub) => [rub.numero, rub]));
-        const autres = rubriques.filter((rub) => rub.type === 'notice' || !cles.includes(rub.numero));
+        const { par, autres } = repartir(rubriques);
         // Préfixe « N » : la rubrique 2 d'une notice n'est pas celle d'un RCP.
         const court = (rub) => (rub.type === 'notice' ? 'N' : '') + rub.numero;
         const long = (rub) => (rub.type === 'notice' ? 'Notice · ' : '') + rub.numero + ' ' + rub.libelle
@@ -134,8 +142,7 @@ mixin resultatsDocuments(recherche, requete, resume, colonnes, rubrique, etat, l
               each dosage in groupeNom.dosages
                 -
                   const siennes = dosage.rubriques || [];
-                  const parSienne = Object.fromEntries(siennes.filter((rub) => rub.type !== 'notice').map((rub) => [rub.numero, rub]));
-                  const autresSiennes = siennes.filter((rub) => rub.type === 'notice' || !cles.includes(rub.numero));
+                  const { par: parSienne, autres: autresSiennes } = repartir(siennes);
                   const cible = (rub) => `/product/${dosage.id}${q}#${rub.ancre}`;
                 tr.ligne-dosages.ligne-specialite
                   th.cellule-specialite(scope="row")

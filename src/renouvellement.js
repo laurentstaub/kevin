@@ -1,14 +1,16 @@
+import { titreAmgevita } from './amgevita.js';
 import { createHash } from 'node:crypto';
 import { detaguer, splitDocument, PARSER_VERSION } from './split.js';
 import { sanitizeDocument } from './sanitize.js';
-import { verifierRcpPdf } from './controle-pdf.js';
+import { verifierRcpPdf, avecContenu } from './controle-pdf.js';
 import { pdfEnDocuments } from './pdf.js';
 import { deaccent } from './text.js';
 
 // Même format que build-sections et build-pdf-sections.
 export const empreinte = contenu => createHash('sha1').update(contenu).digest('hex');
 export const VERSION_PDF = PARSER_VERSION * 100 + 1;
-const identite = nom => deaccent(nom.toLowerCase()).replace(/[^a-z0-9.,%/]+/g, '').replace(/,(?!\d)/g, '');
+const identite = nom => deaccent(nom.toLowerCase()).replace(/[^a-z0-9.,%/]+/g, '').replace(/,(?!\d)/g, '')
+  .replace(/comprimespellicules/g, 'comprimepellicule');
 
 // Sur la fiche BDPM, chaque document est un HTML autonome dans la page.
 // Les sommaires externes, modales et renvois DSFR ne font pas partie du texte.
@@ -29,7 +31,14 @@ export function extrairePaire(page, nom) {
     const denomination = type === 'notice'
       ? html.match(/\bAnn3bDenomination\b[^]*?<\/p>\s*<p\b[^>]*>([^]*?)<\/p>/i)?.[1]
       : html.match(/\bRcpDenomination\b[^]*?<\/p>\s*<p\b[^>]*>([^]*?)<\/p>/i)?.[1];
-    if (!denomination || identite(detaguer(sanitizeDocument(denomination))) !== identite(nom)) {
+    // Xenetix place la forme dans le paragraphe suivant. La vérifier aussi.
+    const suite = type === 'notice' && html.match(/\bAnn3bDenomination\b[^]*?<\/p>\s*<p\b[^>]*>[^]*?<\/p>\s*<p\b[^>]*>([^]*?)<\/p>/i)?.[1];
+    // La BDPM emploie aussi un l minuscule pour le I de l'iode dans ces deux noms.
+    const variantes = [nom];
+    if (/^(TELEBRIX GASTRO|OPTIRAY 300) /.test(nom)) variantes.push(nom.replace('(300 mg l/mL)', '(300 mg I/mL)'));
+    const attendus = variantes.map(identite);
+    const noms = [denomination, ...(suite ? [denomination + ' ' + suite] : [])];
+    if (!denomination || !noms.some(libelle => attendus.includes(identite(detaguer(sanitizeDocument(libelle)))))) {
       throw new Error('Dénomination à vérifier · ' + type);
     }
     paire[type] = { html, revision, hash: empreinte(html), version: PARSER_VERSION };
@@ -38,17 +47,17 @@ export function extrairePaire(page, nom) {
   return paire;
 }
 
-export function validerSections(type, resultat, pdf = false) {
+export function validerSections(type, resultat, pdf = false, hash) {
   if (resultat?.statut !== 'ok') throw new Error(type + ' incomplet · ' + (resultat?.manquantes ?? []).join(', '));
   const { sections } = resultat;
   if (type === 'rcp') {
-    const { erreurs, atypiques } = verifierRcpPdf(sections);
+    const { erreurs, atypiques } = verifierRcpPdf(sections, hash);
     if (erreurs.length || (pdf && atypiques.length)) throw new Error('RCP à comparer · ' + [...erreurs, ...atypiques].join(', '));
   }
   const obligatoires = type === 'notice' ? ['1','2','3','4','5','6'] : ['1','2','3','4.1','4.4','6.3'];
   for (const numero of obligatoires) {
     const lignes = sections.filter(item => item.numero === numero);
-    if (lignes.length !== 1 || !lignes[0].texte.trim()) throw new Error(type + ' · rubrique à vérifier ' + numero);
+    if (lignes.length !== 1 || !avecContenu(sections, numero)) throw new Error(type + ' · rubrique à vérifier ' + numero);
   }
   return sections;
 }
@@ -62,16 +71,17 @@ export function decouperHtml(paire) {
 
 export function decouperPdf(texte, denomination, hash) {
   const paire = {};
+  const nom = titreAmgevita(denomination) ?? denomination;
   for (const doc of pdfEnDocuments(texte, { denomination })) {
     if (!['rcp', 'notice'].includes(doc.type)) continue;
-    const sections = validerSections(doc.type, splitDocument(doc.html, doc.type, { completer: false }), true);
-    if (doc.type === 'notice' && !identite(detaguer(doc.html.slice(0, 1000))).includes(identite(denomination))) {
+    const sections = validerSections(doc.type, splitDocument(doc.html, doc.type, { completer: false }), true, hash);
+    if (doc.type === 'notice' && !identite(detaguer(doc.html.slice(0, 1000))).includes(identite(nom))) {
       throw new Error('Dénomination PDF à vérifier · notice');
     }
     paire[doc.type] = { sections, hash, version: VERSION_PDF, revision: null };
   }
   if (!paire.rcp || !paire.notice) throw new Error('Paire PDF incomplète');
   const titre = paire.rcp.sections.find(item => item.numero === '1').texte;
-  if (!identite(titre).includes(identite(denomination))) throw new Error('Dénomination PDF à vérifier · RCP');
+  if (!identite(titre).includes(identite(nom))) throw new Error('Dénomination PDF à vérifier · RCP');
   return paire;
 }

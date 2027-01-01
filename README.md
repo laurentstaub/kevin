@@ -255,6 +255,8 @@ La maintenance vérifie la présence, l'unicité, le contenu et les titres des
 rubriques 4.2, 4.3, 4.5, 4.6, 4.8, 5.1, 5.2 et 6.1. Une rubrique absente,
 en double, vide ou réduite à un fragment de titre bloque le remplacement du
 RCP. Les intitulés atypiques sont signalés pour comparaison avec le PDF.
+Les [cas vérifiés et les documents encore manquants](docs/controle-rcp.md)
+sont suivis séparément. Tout changement du PDF impose de revérifier son titre atypique.
 
 Pour réparer uniquement le RCP d'une spécialité, conserver les PDF et les liens
 dans `.cache/pdf` et commencer par une simulation.
@@ -264,7 +266,7 @@ npm run build-pdf-sections -- --reparer-rcp --cis 69536790 --dry-run
 ```
 
 Le mode réparation vérifie l'empreinte du PDF contre celle de la base ciblée.
-Il refuse les titres atypiques et les découpages partiels. Retirer `--dry-run`
+Il refuse les titres atypiques non vérifiés et les découpages partiels. Retirer `--dry-run`
 pour enregistrer les résultats, une transaction par CIS, sans modifier la notice.
 
 ### Choix structurants

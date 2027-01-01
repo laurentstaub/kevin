@@ -1,3 +1,4 @@
+import { repliEma } from '../src/amgevita.js';
 /**
  * Collecte les RCP et notices manquants, en partant de `dbpm.cis_bdpm` (qui fait
  * autorité) et non de `cis_documents`, pour découvrir les nouvelles spécialités.
@@ -134,7 +135,7 @@ for (const [i, cible] of cibles.entries()) {
 
       // Rien d'extrait : peut-être une centralisée ; le lien PDF est laissé à build-pdf-sections.
       if (trouves.length === 0) {
-        pdf = lienPdf(page);
+        pdf = lienPdf(page) ?? repliEma(cis, page);
         if (!pdf && ficheSansLien(page)) absent = true;
       }
 

@@ -1,3 +1,4 @@
+import { repliEma, titreAmgevita } from '../src/amgevita.js';
 import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { mkdir, readFile, writeFile, unlink } from 'node:fs/promises';
@@ -175,7 +176,7 @@ async function resoudreLien(cis) {
   bilan.pages += 1;
 
   // Le premier PDF d'un domaine autorisé est le bon. Son absence est normale pour une AMM retirée.
-  const url = [...page.matchAll(PDF_DANS_PAGE)].map((lien) => safeDocumentUrl(lien[0])).find(Boolean);
+  const url = [...page.matchAll(PDF_DANS_PAGE)].map((lien) => safeDocumentUrl(lien[0])).find(Boolean) ?? repliEma(cis, page);
 
   liens[cis] = url ?? null;
   liensModifies += 1;
@@ -349,7 +350,10 @@ for (const cible of cibles) {
   bilan.traites += 1;
 
   const rcp = resultats.find((resultat) => resultat.type === 'rcp');
-  const { erreurs, atypiques } = verifierRcpPdf(rcp?.sections ?? []);
+  const { erreurs, atypiques } = verifierRcpPdf(rcp?.sections ?? [], hash);
+  if (!REPARER && titreAmgevita(cible.denomination) && !resultats.some(doc => doc.type === 'notice' && doc.statut === 'ok')) {
+    erreurs.push('notice AMGEVITA incomplète');
+  }
   if (erreurs.length || (REPARER && (atypiques.length || rcp.statut !== 'ok'))) {
     bilan.echec += 1;
     soucis.push({ cis: cible.code_cis, motif: 'RCP non écrit : ' + [...erreurs, ...atypiques, ...(rcp?.manquantes ?? [])].join(', ') });

@@ -1,3 +1,4 @@
+import { repliEma } from '../src/amgevita.js';
 import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { setTimeout as pause } from 'node:timers/promises';
@@ -41,7 +42,7 @@ async function recevoir({ cis, nom, source }) {
   if (source === 'bdpm_html') return { url, paire: decouperHtml(extrairePaire(page, nom)) };
   if (source !== 'bdpm_pdf') throw new Error('Source inconnue');
   const lien = [...page.matchAll(/https?:\/\/[^\s"'<>]+?\.pdf/gi)].map(item => safeDocumentUrl(item[0]))
-    .find(item => item?.startsWith('https://'));
+    .find(item => item?.startsWith('https://')) ?? safeDocumentUrl(repliEma(cis, page));
   if (!lien) throw new Error('Lien PDF absent');
   const pdf = await lire(lien, true);
   const texte = execFileSync('pdftotext', ['-layout','-nodiag','-enc','UTF-8','-','-'],

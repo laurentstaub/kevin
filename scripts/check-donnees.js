@@ -112,11 +112,13 @@ try {
   // Compter les manques sans assimiler toute absence à un défaut de collecte.
   const { rows: [couverture] } = await pool.query(
     `WITH rcp AS (
-       SELECT code_cis, bool_or(numero = '4.5' AND texte ~ '[[:alnum:]]') AS interactions,
+       SELECT code_cis, bool_or((numero = '4.5' OR numero LIKE '4.5.%') AND texte ~ '[[:alnum:]]') AS interactions,
               bool_or(numero = '6.1' AND texte ~ '[[:alnum:]]') AS excipients
        FROM docs.rcp_sections WHERE document_type = 'rcp' GROUP BY code_cis
      )
      SELECT count(*)::int AS total, count(rcp.code_cis)::int AS documents,
+            array_agg(m.code_cis ORDER BY m.code_cis) FILTER (WHERE rcp.code_cis IS NULL
+              AND m.type_procedure_amm IN ('Procédure nationale','Procédure centralisée')) AS absents,
             count(*) FILTER (WHERE interactions)::int AS interactions,
             count(*) FILTER (WHERE excipients)::int AS excipients
      FROM dbpm.cis_bdpm m LEFT JOIN rcp USING (code_cis)
@@ -124,12 +126,17 @@ try {
   );
   console.log(`         Sur ${couverture.total} spécialités commercialisées, `
     + `${couverture.total - couverture.documents} sans RCP découpé, `
-    + `${couverture.total - couverture.interactions} sans 4.5 et ${couverture.total - couverture.excipients} sans 6.1 lisibles`);
+    + `sur les ${couverture.documents} RCP découpés, ${couverture.documents - couverture.interactions} sans 4.5 `
+    + `et ${couverture.documents - couverture.excipients} sans 6.1 lisibles`);
+  if (couverture.absents) dire('alerte',
+    `${couverture.absents.length} spécialités commercialisées en procédure nationale ou centralisée sans RCP découpé`,
+    couverture.absents.join(', '));
 
   const pdf = await auditerRcpPdf(pool);
   dire(pdf.erreurs.length || !pdf.total ? 'rupture' : 'ok',
     `RCP PDF — ${pdf.erreurs.length} incomplets ou incohérents sur ${pdf.total}`,
     pdf.erreurs.join('\n          '));
+  if (pdf.confirmes.length) console.log(`         ${pdf.confirmes.length} titres atypiques conformes aux PDF vérifiés`);
   if (pdf.atypiques.length) dire('alerte', 'Titres PDF à comparer à la source', pdf.atypiques.join('\n          '));
   if (pdf.sansTexte.length) dire('alerte', 'PDF sans RCP extrait, spécialités non commercialisées', pdf.sansTexte.join(', '));
 

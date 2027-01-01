@@ -1,3 +1,4 @@
+import { blocAmgevita } from './amgevita.js';
 import { splitHeading, coherentes } from './outline.js';
 import { deaccent } from './text.js';
 import { canonicalLabel, rubriqueNotice, rubriqueReconnue } from './rcp-plan.js';
@@ -732,6 +733,19 @@ function tableaux(lignes, titres, echapper) {
 // Certains PDF omettent l’espace après le numéro, ou le point après un
 // numéro de chapitre. Ne jamais traiter « 12 ans » comme un titre.
 function retablirTitres(lignes) {
+  // Valdoxan, p. 13 : le numéro 5.2 précède un paragraphe en gras
+  // dont la fin est collée au vrai libellé. Garder tout le paragraphe en
+  // tête de 5.2, sans faire disparaître sa première ligne dans le sommaire.
+  const debut = lignes.findIndex(ligne => /^\s*5\.2\. Les données disponibles sur la sécurité d’emploi et l'efficacité dans le sous-groupe des$/.test(ligne));
+  if (debut >= 0) {
+    const fin = lignes.findIndex((ligne, index) => index > debut && index < debut + 10
+      && ligne.endsWith(').Propriétés pharmacocinétiques'));
+    if (fin > debut) {
+      lignes[fin] = lignes[fin].replace(/Propriétés pharmacocinétiques$/, '');
+      lignes[debut] = lignes[debut].replace(/^\s*5\.2\. /, '');
+      lignes.splice(debut, 0, '5.2. Propriétés pharmacocinétiques');
+    }
+  }
   const reperes = [];
   lignes.forEach((ligne, index) => {
     const propre = ligne.trim();
@@ -940,9 +954,10 @@ export function pdfEnDocuments(texte, { denomination } = {}) {
   const propre = retirerHabillage(texte);
 
   return [...decouperAnnexes(propre)]
-    .map(([type, bloc]) => ({
-      type,
-      html: versHtml(choisirBloc(separerRepetitions(bloc, type), denomination), type),
-    }))
+    .map(([type, bloc]) => {
+      const blocs = separerRepetitions(bloc, type);
+      const cible = ['rcp', 'notice'].includes(type) && blocAmgevita(blocs, denomination, type);
+      return { type, html: versHtml(cible || choisirBloc(blocs, denomination), type) };
+    })
     .filter((doc) => doc.html.length > 0);
 }

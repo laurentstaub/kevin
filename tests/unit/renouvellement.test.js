@@ -22,3 +22,9 @@ it('refuse un mauvais dosage, une notice absente et un RCP ambigu', () => {
   assert.throws(() => extrairePaire(rcp, nom), /absent/);
   assert.throws(() => extrairePaire(rcp + notice + rcp, nom), /double/);
 });
+
+it('vérifie la forme même si le nom de la notice occupe deux paragraphes', () => {
+  const scindee = notice.replace(nom, 'EXEMPLE 10 mg,</p><p>comprimé');
+  assert.ok(extrairePaire(rcp + scindee, nom).notice);
+  assert.throws(() => extrairePaire(rcp + scindee.replace('comprimé', 'gélule'), nom), /Dénomination/);
+});

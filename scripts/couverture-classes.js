@@ -25,7 +25,7 @@ try {
   const { rows: [usages] } = await pool.query(
     `WITH r AS (
        SELECT code_cis, public.f_unaccent(lower(texte)) AS t
-       FROM docs.rcp_sections WHERE numero = '4.5' AND document_type = 'rcp'
+       FROM docs.rcp_sections WHERE (numero = '4.5' OR numero LIKE '4.5.%') AND document_type = 'rcp' AND texte ~ '[[:alnum:]]'
      )
      SELECT count(DISTINCT code_cis)::int AS total, ${colonnes.join(', ')} FROM r`,
     motifs.map((entree) => entree.source),
