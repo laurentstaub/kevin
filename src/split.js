@@ -8,6 +8,7 @@ import { structurer, renvois } from './typographie.js';
  *
  * PARSER_VERSION : à incrémenter dès que la détection change, pour rejouer les documents.
  */
+// 20 : titres BDPM fragmentés et plans de notices EMA sans point.
 // 19 : titre jusqu'à 320 caractères (noms de produit longs) ; pages d'erreur ignorées.
 // 18 : titre nu en tête de document (collecte du nouveau site BDPM) repéré.
 // 17 : rubrique restée en paragraphe parmi des titres <h> (balisage mixte), complétée.
@@ -19,7 +20,7 @@ import { structurer, renvois } from './typographie.js';
 // 9 : notes par astérisque (QRD).  8 : listes imbriquées, sous-titres QRD, espaces insécables.
 // 5 : conduite en vrais points.  4 : conduites de points (rubrique 2).  3 : paragraphes, puces.
 // 2 : plan de notice, reprises de plan EMA, sommaires écartés.
-export const PARSER_VERSION = 19;
+export const PARSER_VERSION = 20;
 
 /** Titres posés par outline(), dans l'ordre du document. */
 const TITRES_MARQUES = /<(h[1-4]|p|div)[^>]*\sid="([^"]+)"[^>]*class="doc-heading"[^>]*>[\s\S]*?<\/\1>/g;

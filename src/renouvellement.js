@@ -1,3 +1,4 @@
+import { STYLO } from './presentations-pdf.js';
 import { titreAmgevita } from './amgevita.js';
 import { createHash } from 'node:crypto';
 import { detaguer, splitDocument, PARSER_VERSION } from './split.js';
@@ -69,19 +70,33 @@ export function decouperHtml(paire) {
   return paire;
 }
 
+// Variantes typographiques des dénominations officielles. La présentation
+// Hyrimoz est contrôlée par blocHyrimoz avant cette comparaison.
+function nomPdf(nom) {
+  if (nom === STYLO + ' (0,4 mL)' || nom === STYLO + ' (0,8 mL)') return STYLO;
+  if (nom === 'VYJUVEK 5 x 1 000 000 000 unités formant plages /mL, de suspension et gel pour gel') {
+    return 'Vyjuvek 5×10⁹ unités formant plage /mL suspension et gel pour gel';
+  }
+  return titreAmgevita(nom) ?? nom;
+}
+
+const identitePdf = texte => identite(texte.replaceAll('10⁹', '1000000000')
+  .replace(/\.\s*Vaccin /gi, ' Vaccin ').replace(/rubéoleux \(vivant\)\./gi, 'rubéoleux (vivant)')
+  .replace('plage /mL de suspension', 'plage /mL suspension'));
+
 export function decouperPdf(texte, denomination, hash) {
   const paire = {};
-  const nom = titreAmgevita(denomination) ?? denomination;
+  const nom = identitePdf(nomPdf(denomination));
   for (const doc of pdfEnDocuments(texte, { denomination })) {
     if (!['rcp', 'notice'].includes(doc.type)) continue;
     const sections = validerSections(doc.type, splitDocument(doc.html, doc.type, { completer: false }), true, hash);
-    if (doc.type === 'notice' && !identite(detaguer(doc.html.slice(0, 1000))).includes(identite(nom))) {
+    if (doc.type === 'notice' && !identitePdf(detaguer(doc.html.slice(0, 1000))).includes(nom)) {
       throw new Error('Dénomination PDF à vérifier · notice');
     }
     paire[doc.type] = { sections, hash, version: VERSION_PDF, revision: null };
   }
   if (!paire.rcp || !paire.notice) throw new Error('Paire PDF incomplète');
   const titre = paire.rcp.sections.find(item => item.numero === '1').texte;
-  if (!identite(titre).includes(identite(nom))) throw new Error('Dénomination PDF à vérifier · RCP');
+  if (!identitePdf(titre).includes(nom)) throw new Error('Dénomination PDF à vérifier · RCP');
   return paire;
 }

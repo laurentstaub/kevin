@@ -51,6 +51,8 @@ describe('API', { skip }, () => {
     const lien = 'https://base-donnees-publique.medicaments.gouv.fr/medicament/61111111/extrait';
     await assert.rejects(publier(pool, ancien, { ...paire, notice: { ...doc, sections: [] } }, lien), /Index incomplet/);
     assert.deepEqual(await lire(), avant);
+    const sansTexte = paire.rcp.sections.map(row => row.numero === '4.2' ? { ...row, texte: '' } : row);
+    await assert.rejects(publier(pool, ancien, { ...paire, rcp: { ...doc, sections: sansTexte } }, lien), /perte de rubrique 4.2/);
     await publier(pool, ancien, paire, lien);
     const actuel = await cible();
     assert.equal(actuel.notice, doc.hash);

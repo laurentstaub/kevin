@@ -69,12 +69,12 @@ export const RUBRIQUES_SOCLE_NOTICE = ['1', '2', '3', '4', '5', '6'];
  */
 const NOTICE = {
   // Tolère tiret manquant ou doublé et « que » absent (extraction PDF).
-  '1': /qu.{0,2}est.{0,3}ce /,
+  '1': /qu.{0,2}est.{0,3}ce[ -]/,
   '2': /informations? a connaitre/,
-  '3': /comment/, // « Comment prendre X », « Comment X est-il administré ? »
+  '3': /comment|^sous quelle forme .+ est-il administre/, // « Comment prendre X », « Comment X est-il administré ? »
   '4': /(effets|evenements) (indesirables|secondaires)/,
   '5': /comment.*conserv|^conservation/, // « Comment X est-il conservé ? »
-  '6': /contenu de (l.?emballage|la boite)|informations? supplementaires/,
+  '6': /contenu de (l.?emballage|la boite)|informations? supplementaires|^autres informations$/,
   '7': /instructions? d.?utilisation|mode d.?emploi/,
 };
 

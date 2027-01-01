@@ -222,7 +222,9 @@ function reperer(html, motif, { exigerNumero, profondeurParDefaut }) {
   const enTableau = [];
 
   for (const correspondance of html.matchAll(motif)) {
-    const raw = decode(stripTags(correspondance[3])).replace(/\s+/g, ' ').trim();
+    // Illuccix : « 4.<span>2. </span>Posologie … » doit rester un seul numéro.
+    const contenu = correspondance[3].replace(/^(\s*(?:<[^>]+>)*\d+\.)<span\b[^>]*>(\d+\.)/i, '$1$2');
+    const raw = decode(stripTags(contenu)).replace(/\s+/g, ' ').trim();
     if (!raw || raw.length > LONGUEUR_MAX) continue;
 
     const { number, label, canonical } = splitHeading(raw);

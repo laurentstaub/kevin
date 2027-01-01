@@ -1,3 +1,4 @@
+import { blocHyrimoz, exposantsVyjuvek } from './presentations-pdf.js';
 import { blocAmgevita } from './amgevita.js';
 import { splitHeading, coherentes } from './outline.js';
 import { deaccent } from './text.js';
@@ -733,6 +734,17 @@ function tableaux(lignes, titres, echapper) {
 // Certains PDF omettent l’espace après le numéro, ou le point après un
 // numéro de chapitre. Ne jamais traiter « 12 ans » comme un titre.
 function retablirTitres(lignes) {
+  // Zebinix 800 mg : seul le numéro est imprimé. Utiliser le libellé
+  // du plan pour la navigation, sans déplacer la première phrase du texte.
+  lignes.forEach((ligne, index) => {
+    if (ligne.trim() !== '4.1') return;
+    const suite = lignes.slice(index + 1, index + 16).filter(item => item.trim());
+    if (/^Zebinix est indiqué\s*:$/.test(suite[0]?.trim()) &&
+        suite.some(item => /^4\.2\.?\s+Posologie/.test(item.trim()))) {
+      lignes[index] = '4.1 Indications thérapeutiques';
+    }
+  });
+
   // Valdoxan, p. 13 : le numéro 5.2 précède un paragraphe en gras
   // dont la fin est collée au vrai libellé. Garder tout le paragraphe en
   // tête de 5.2, sans faire disparaître sa première ligne dans le sommaire.
@@ -776,12 +788,27 @@ export function versHtml(texte, type = 'doc') {
     .filter((ligne, i, tab) => ligne.trim() || tab[i - 1]?.trim()); // pas deux vides d'affilée
 
   if (type === 'rcp') retablirTitres(lignes);
+  if (type === 'notice') {
+    // Une question coupée sur deux lignes suivie d'un blanc. Ne pas
+    // absorber la première phrase du corps ni le titre numéroté suivant.
+    lignes.forEach((ligne, index) => {
+      const suite = lignes[index + 1];
+      if (!suite || lignes[index + 2] !== '' || !/^\s+[A-ZÉ].*\?$/.test(suite)
+        || !/^\s*[123]\.?\s+/.test(ligne) || ligne.endsWith('?')) return;
+      const { number, label } = splitHeading(ligne.trim());
+      if (rubriqueNotice(number, label) && / (CAS|VOTRE)$/.test(ligne)) {
+        lignes[index] += ' ' + suite.trim();
+        lignes[index + 1] = '';
+      }
+    });
+  }
   let candidats = [];
   lignes.forEach((ligne, i) => {
     const propre = ligne.trim();
     if (!/^\d/.test(propre) || propre.length > LONGUEUR_TITRE_MAX) return;
     const { number, label, canonical } = splitHeading(propre);
-    if (!NUMERO_TITRE.test(propre)) {
+    // Plusieurs notices EMA omettent le point dans le corps, mais le gardent au sommaire.
+    if (!NUMERO_TITRE.test(propre) && !(type === 'notice' && rubriqueNotice(number, label))) {
       if (type !== 'rcp' || !number) return;
       if (!canonical && (label !== label.toUpperCase() || !rubriqueReconnue(type, number, label))) return;
     }
@@ -792,7 +819,14 @@ export function versHtml(texte, type = 'doc') {
   // seulement si ce plan se reconnaît.
   if (type === 'notice') {
     const plan = candidats.filter((candidat) => rubriqueNotice(candidat.number, candidat.label));
-    if (plan.length >= 4) candidats = plan;
+    if (plan.length >= 4) {
+      // Un sommaire peut avoir des titres sur deux lignes (Hemangiol).
+      // Préférer le second plan quand les six rubriques y sont présentes.
+      const reprise = plan.findIndex((item, index) => item.number === '1' && index >= 5);
+      const corps = plan.slice(reprise);
+      candidats = reprise >= 0 && ['1', '2', '3', '4', '5', '6'].every((num, index) => corps[index]?.number === num)
+        ? corps : plan;
+    }
   }
 
   const titres = new Set(coherentes(sansSommaire(candidats, lignes), { type }).map((candidat) => candidat.i));
@@ -956,8 +990,9 @@ export function pdfEnDocuments(texte, { denomination } = {}) {
   return [...decouperAnnexes(propre)]
     .map(([type, bloc]) => {
       const blocs = separerRepetitions(bloc, type);
-      const cible = ['rcp', 'notice'].includes(type) && blocAmgevita(blocs, denomination, type);
-      return { type, html: versHtml(cible || choisirBloc(blocs, denomination), type) };
+      const cible = ['rcp', 'notice'].includes(type)
+        && (blocAmgevita(blocs, denomination, type) ?? blocHyrimoz(blocs, denomination, type));
+      return { type, html: versHtml(exposantsVyjuvek(cible || choisirBloc(blocs, denomination)), type) };
     })
     .filter((doc) => doc.html.length > 0);
 }

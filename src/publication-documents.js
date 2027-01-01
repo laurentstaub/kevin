@@ -97,11 +97,15 @@ export async function publier(db, cible, paire, url) {
         const apres = doc.sections.reduce((total, ligne) => total + ligne.texte.length, 0);
         if (apres < Number(taille.avant) * 0.7) throw new Error(type + ' · texte raccourci de plus de 30 %');
         // Une rubrique critique non vide ne doit pas disparaître silencieusement.
+        // Ignorer le seul lien de retour BDPM. Si un chapitre est devenu
+        // un titre vide, exiger son texte intégral dans la subdivision créée.
         const pertes = await client.query(`SELECT numero FROM docs.rcp_sections r
-          WHERE code_cis=$1 AND document_type=$2 AND btrim(texte)<>''
+          WHERE code_cis=$1 AND document_type=$2 AND btrim(texte) NOT IN ('','Redirection vers le haut de page')
           AND numero ~ '^[1-9][0-9]?([.][0-9]+)?$'
           AND NOT EXISTS (SELECT 1 FROM jsonb_to_recordset($3) AS n(numero text,texte text)
-            WHERE n.numero=r.numero AND btrim(n.texte)<>'')`, [cis, type, lignes]);
+            WHERE (n.numero=r.numero AND btrim(n.texte)<>'')
+               OR (n.numero LIKE r.numero || '.%' AND btrim(n.texte)<>''
+                 AND btrim(r.texte)=n.numero || ' ' || btrim(n.texte)))`, [cis, type, lignes]);
         if (pertes.rowCount) throw new Error(type + ' · perte de rubrique ' + pertes.rows.map(row => row.numero).join(', '));
         await client.query('DELETE FROM docs.rcp_sections WHERE code_cis=$1 AND document_type=$2', [cis, type]);
         const ajout = await client.query(`INSERT INTO docs.rcp_sections
