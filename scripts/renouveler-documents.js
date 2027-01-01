@@ -1,3 +1,4 @@
+import { rotation, cachePdf, redirectionPdf } from '../src/rotation-documents.js';
 import { repliEma } from '../src/amgevita.js';
 import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
@@ -28,7 +29,13 @@ if (!values.local) {
 bases.push(createPool({ connectionString: 'postgres://localhost:5432/incidents_json', ssl: false, max: 2, statement_timeout: 30000 }));
 
 async function lire(url, pdf = false) {
-  const res = await fetch(url, { signal: AbortSignal.timeout(pdf ? 90000 : 30000), redirect: 'error' });
+  const signal = AbortSignal.timeout(pdf ? 90000 : 30000);
+  let res = await fetch(url, { signal, redirect: pdf ? 'manual' : 'error' });
+  if (pdf && [301, 302, 307, 308].includes(res.status)) {
+    await res.body?.cancel();
+    const cible = redirectionPdf(url, res.headers.get('location'));
+    res = await fetch(cible, { signal, redirect: 'error' });
+  }
   if (!res.ok) throw new Error('HTTP ' + res.status);
   if (!pdf) return res.text();
   const buffer = Buffer.from(await res.arrayBuffer());
@@ -44,11 +51,15 @@ async function recevoir({ cis, nom, source }) {
   const lien = [...page.matchAll(/https?:\/\/[^\s"'<>]+?\.pdf/gi)].map(item => safeDocumentUrl(item[0]))
     .find(item => item?.startsWith('https://')) ?? safeDocumentUrl(repliEma(cis, page));
   if (!lien) throw new Error('Lien PDF absent');
-  const pdf = await lire(lien, true);
+  const { texte, hash } = await pdfDuLot.lire(lien);
+  return { url: lien, paire: decouperPdf(texte, nom, hash) };
+}
+
+const pdfDuLot = cachePdf(lien => lire(lien, true), pdf => {
   const texte = execFileSync('pdftotext', ['-layout','-nodiag','-enc','UTF-8','-','-'],
     { input: pdf, encoding: 'utf8', timeout: 60000, maxBuffer: 32000000 });
-  return { url: lien, paire: decouperPdf(texte, nom, empreinte(pdf)) };
-}
+  return { texte, hash: empreinte(pdf) };
+});
 
 async function differences(db, cis, paire) {
   const { rows } = await db.query(`SELECT document_type,numero,texte FROM docs.rcp_sections
@@ -69,26 +80,12 @@ async function traiter() {
     const rows = await candidats(db, codes);
     listes.push(new Map(rows.map(row => [row.cis,row])));
   }
-  const tous = new Set(codes ?? listes.flatMap(liste => [...liste.keys()]));
-  const attente = [...tous].map(cis => {
-    const cibles = listes.map(liste => liste.get(cis));
-    const date = Math.max(...cibles.map(row => Number(row?.tentative ?? 0)));
-    const delai = cibles.some(row => row?.erreur) ? 6 : 84;
-    const echeance = date ? date + delai * 86400000 : Number(cibles[0]?.parsed_at ?? 0);
-    return { cis, cibles, echeance, date };
-  }).filter(({ cibles, echeance }) => codes || (!cibles.some(row => row?.erreur === 'Retour manuel')
-    && echeance <= Date.now()));
-  if (!codes) {
-    // Réserver une place aux reprises, sans bloquer la première passe du catalogue.
-    attente.sort((aa, bb) => aa.echeance - bb.echeance);
-    const reprises = attente.filter(item => item.date).slice(0, Math.ceil(limite / 5));
-    const prioritaires = new Set(reprises);
-    attente.sort((aa, bb) => Number(prioritaires.has(bb)) - Number(prioritaires.has(aa)));
-  }
-  console.log(values.appliquer ? 'Publication' : 'Simulation', attente.length, 'à traiter, plafond', limite);
+  const { total, lot } = rotation(listes, codes, limite);
+  const pdf = lot.filter(item => item.cibles[0]?.source === 'bdpm_pdf').length;
+  console.log(values.appliquer ? 'Publication' : 'Simulation', total, 'à traiter, lot de', lot.length, 'dont', pdf, 'PDF');
   const fin = Date.now() + 50 * 60000;
   let echecs = 0, verifies = 0, remplaces = 0;
-  for (const { cis, cibles } of attente.slice(0, limite)) {
+  for (const { cis, cibles } of lot) {
     if (Date.now() >= fin) break;
     try {
       const cible = cibles[0];
@@ -121,7 +118,7 @@ async function traiter() {
       }
     }
   }
-  console.log({ verifies, remplaces, echecs });
+  console.log({ verifies, remplaces, echecs, enAttente: total - verifies, pdf: pdfDuLot.stats });
   if (echecs) process.exitCode = 1;
 }
 

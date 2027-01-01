@@ -256,7 +256,16 @@ aucune table permanente. Pour lancer les traitements en écriture, utiliser
   `npm run db:sections` inclut ce schéma sur une installation neuve.
 - Le lundi, au plus 1 100 spécialités commercialisées sont examinées en 50 minutes
   de lancement de requêtes. Le débit réel dépend de la BDPM et de l’EMA.
+  Pour un lot quotidien de 200 dossiers, utiliser `npm run renouveler -- --limite 200`
+  en simulation, puis ajouter `--appliquer` pour écrire. Ne pas cumuler un second
+  lot avec celui de la maintenance générale le lundi.
+  Le tri répartit les places entre PDF et HTML selon le retard de chaque source.
+  Il tient compte des deux bases et des empreintes du RCP et de la notice.
   Les versions sans contrôle sont classées par ancienneté du découpage.
+  Les présentations d'une même annexe sont rapprochées d'après l'empreinte
+  précédente. Le lien officiel est relu sur chaque fiche. Le texte extrait d'une
+  même URL PDF est réutilisé uniquement dans le lot en cours (cache de 32 Mio).
+  Chaque présentation conserve son propre contrôle d'identité et de découpage.
   Les paires vérifiées redeviennent éligibles après 84 jours, les échecs après
   6 jours. Un cinquième du plafond est réservé aux échéances déjà atteintes.
   `npm run check-donnees` signale par source les versions sans vérification,

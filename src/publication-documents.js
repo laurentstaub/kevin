@@ -9,7 +9,7 @@ export async function candidats(db, codes) {
     SELECT m.code_cis AS cis, m.denomination_medicament AS nom, p.source, p.parsed_at,
       p.source_hash AS rcp, n.source_hash AS notice,
       p.parser_version AS version, n.parser_version AS version_notice,
-      ${schema.suivi ? 's.verifie_le, s.tentative, s.erreur' : 'NULL AS verifie_le, NULL AS tentative, NULL AS erreur'}
+      ${schema.suivi ? 's.verifie_le, s.tentative, s.erreur, s.empreintes' : 'NULL AS verifie_le, NULL AS tentative, NULL AS erreur'}
     FROM dbpm.cis_bdpm m
     JOIN docs.document_parse p ON p.code_cis=m.code_cis AND p.document_type='rcp'
     LEFT JOIN docs.document_parse n ON n.code_cis=m.code_cis AND n.document_type='notice'
@@ -62,6 +62,19 @@ export function aChanger(cible, paire) {
     || cible.version_notice !== paire.notice.version;
 }
 
+// Omlyclo et Remsima : un ancien découpage avait absorbé les autres
+// présentations dans la rubrique 10. À PDF identique, mesurer le RCP
+// retrouvé, seulement si le titre complet introduit un autre plan.
+export function longueurRcpInclus(ancien, titre) {
+  if (!titre || !ancien) return null;
+  const debut = '1. DÉ NOMINATION DU MÉ DICAMENT ';
+  const index = ancien.indexOf(debut + titre + ' 2. COMPOSITION QUALITATIVE ET QUANTITATIVE');
+  if (index < 0) return null;
+  const fin = ancien.indexOf(debut, index + debut.length);
+  const bloc = ancien.slice(index, fin < 0 ? undefined : fin);
+  return bloc.includes('4.2') && bloc.includes('6.1') && bloc.includes('10. ') ? bloc.length : null;
+}
+
 export async function publier(db, cible, paire, url) {
   const { cis, source } = cible;
   const hashes = JSON.stringify(empreintes(paire));
@@ -92,10 +105,18 @@ export async function publier(db, cible, paire, url) {
       }
       for (const [type, doc] of Object.entries(paire)) {
         const lignes = JSON.stringify(doc.sections);
-        const { rows: [taille] } = await client.query(`SELECT sum(char_length(texte)) AS avant
+        const { rows: [taille] } = await client.query(`SELECT sum(char_length(
+          regexp_replace(texte, '^Redirection vers le haut de page( |$)', ''))) AS avant
           FROM docs.rcp_sections WHERE code_cis=$1 AND document_type=$2`, [cis, type]);
         const apres = doc.sections.reduce((total, ligne) => total + ligne.texte.length, 0);
-        if (apres < Number(taille.avant) * 0.7) throw new Error(type + ' · texte raccourci de plus de 30 %');
+        let reference = Number(taille.avant);
+        if (apres < reference * 0.7 && source === 'bdpm_pdf' && type === 'rcp' && cible.rcp === doc.hash) {
+          const { rows } = await client.query(`SELECT texte FROM docs.rcp_sections
+            WHERE code_cis=$1 AND document_type='rcp' AND numero='10'`, [cis]);
+          const titre = doc.sections.find(item => item.numero === '1')?.texte;
+          reference = longueurRcpInclus(rows[0]?.texte, titre) ?? reference;
+        }
+        if (apres < reference * 0.7) throw new Error(type + ' · texte raccourci de plus de 30 %');
         // Une rubrique critique non vide ne doit pas disparaître silencieusement.
         // Ignorer le seul lien de retour BDPM. Si un chapitre est devenu
         // un titre vide, exiger son texte intégral dans la subdivision créée.

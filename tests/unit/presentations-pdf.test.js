@@ -1,7 +1,7 @@
 import { it } from 'node:test';
 import assert from 'node:assert/strict';
 import { blocHyrimoz, exposantsVyjuvek } from '../../src/presentations-pdf.js';
-import { versHtml } from '../../src/pdf.js';
+import { versHtml, choisirBloc } from '../../src/pdf.js';
 import { splitDocument } from '../../src/split.js';
 
 it('Hyrimoz associe la composition et la notice du bon stylo, ou échoue', () => {
@@ -55,4 +55,30 @@ it('recolle les deux parties du numéro 4.2 dans le titre HTML d’Illuccix', ()
     + '<p>4.3. Contre-indications</p><p>Texte</p>';
   const { sections } = splitDocument(html, 'rcp');
   assert.equal(sections.find(section => section.numero === '4.2')?.texte, 'Texte original');
+});
+
+it('Simponi distingue le dosage du titre de la concentration mentionnée en composition', () => {
+  const bloc = (dose, forme) => [
+    '1. DENOMINATION DU MEDICAMENT',
+    'Simponi ' + dose + ', solution injectable en ' + forme,
+    '2. COMPOSITION QUALITATIVE ET QUANTITATIVE', '100 mg par mL',
+  ].join('\n');
+  const stylo = 'stylo prérempli';
+  const bon = bloc('100 mg', stylo);
+  const autres = [bloc('45 mg/0,45 mL', stylo), bloc('100 mg', 'seringue préremplie')];
+  const nom = 'SIMPONI 100 mg, solution injectable en stylo prérempli';
+  assert.equal(choisirBloc([...autres, bon], nom), bon);
+  assert.equal(choisirBloc([bon, ...autres], nom), bon);
+});
+
+it('privilégie le RCP de la présentation seule devant une unidose ou un conditionnement combiné', () => {
+  const bloc = titre => '1. DÉ NOMINATION DU MÉ DICAMENT\n' + titre + '\n2. COMPOSITION QUALITATIVE ET QUANTITATIVE';
+  const seul = bloc('CHAMPIX 1 mg comprimés pelliculés');
+  const combine = bloc('CHAMPIX 0,5 mg comprimés pelliculés\nCHAMPIX 1 mg comprimés pelliculés');
+  assert.equal(choisirBloc([combine, seul], 'CHAMPIX 1 mg, comprimé pelliculé'), seul);
+  const flacon = bloc('LUMIGAN 0,3 mg/ml, collyre en solution');
+  assert.equal(choisirBloc([bloc('LUMIGAN 0,3 mg/ml, collyre en solution en récipient unidose'), flacon],
+    'LUMIGAN 0,3 mg/ml, collyre en solution'), flacon);
+  const grand = bloc('Tenkasi 1 200 mg, poudre');
+  assert.equal(choisirBloc([bloc('Tenkasi 400 mg, poudre'), grand], 'TENKASI 1200 mg, poudre'), grand);
 });

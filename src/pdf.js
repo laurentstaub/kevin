@@ -37,7 +37,7 @@ const PUCE = /^\s*([\u2022\u25AA\u25CF\u00B7\u25E6\u2023\-\u2013\u2014]|\(?[a-z]
 
 /** Reprises du plan à l'intérieur d'une même annexe. */
 const REPRISE = {
-  rcp: /^\s*1(?:\s*\.\s+D[EÉ]NOMINATION\b|\s+D[EÉ]NOMINATION DU M[EÉ]DICAMENT\s*$)/i,
+  rcp: /^\s*1(?:\s*\.\s+D[EÉ] *NOMINATION\b|\s+D[EÉ] *NOMINATION DU M[EÉ] *DICAMENT\s*$)/i,
   notice: /^\s*NOTICE\s*:/i,
 };
 
@@ -789,6 +789,16 @@ export function versHtml(texte, type = 'doc') {
 
   if (type === 'rcp') retablirTitres(lignes);
   if (type === 'notice') {
+    // Tenkasi 1 200 mg : le corps numérote les deux premières questions
+    // « 2 ». N'utiliser le numéro du sommaire que pour le même libellé,
+    // lorsque la vraie question 2 est elle aussi identifiable.
+    const question = /^\s*2\.\s+Qu’est-ce que Tenkasi et dans quel cas est-il utilisé \?$/;
+    const premiere = lignes.findIndex(ligne => question.test(ligne));
+    if (premiere > 0 && lignes.slice(0, premiere).some(ligne => /^\s*1\.\s+Qu’est-ce que Tenkasi et dans quel cas est-il utilisé$/.test(ligne))
+      && lignes.slice(premiere + 1).some(ligne => /^\s*2\.\s+Quelles sont les informations à connaître avant d’utiliser Tenkasi/.test(ligne))) {
+      lignes[premiere] = lignes[premiere].replace('2.', '1.');
+    }
+
     // Une question coupée sur deux lignes suivie d'un blanc. Ne pas
     // absorber la première phrase du corps ni le titre numéroté suivant.
     lignes.forEach((ligne, index) => {
@@ -962,6 +972,34 @@ export function choisirBloc(blocs, denomination) {
   if (blocs.length === 1 || !denomination) return blocs[0];
 
   const attendus = mots(denomination);
+  // Un dosage cité dans la composition peut être une concentration
+  // commune à plusieurs présentations (Simponi). Chercher d'abord la
+  // dénomination complète, dans l'ordre et dans le titre uniquement.
+  const normaliser = valeur => mots(valeur.replace(/(\d)\s+(?=\d{3}\s*(?:mg|UI)\b)/gi, '$1')).join(' ')
+    .replace(/\bcomprimes? pellicules?\b/g, 'comprime pellicule')
+    .replace(/\bcomprimes\b/g, 'comprime');
+  const sequence = normaliser(denomination);
+  const titres = blocs.map(bloc => {
+    const debut = bloc.slice(0, 1000).split(/composition qualitative|veuillez lire/i)[0]
+      .replace(/^\s*1\.?\s+D[EÉ] *NOMINATION DU M[EÉ] *DICAMENT\s*/i, '')
+      .replace(/\s+2\.?\s*$/, '');
+    return { bloc, nom: normaliser(debut) };
+  });
+  // Un conditionnement d'initiation peut reprendre plusieurs dosages.
+  // Privilégier la présentation seule si elle a son propre RCP.
+  const uniques = titres.filter(item => item.nom === sequence);
+  if (uniques.length === 1) return uniques[0].bloc;
+  const exacts = titres.filter(item => (' ' + item.nom + ' ').includes(' ' + sequence + ' '));
+  if (exacts.length === 1) return exacts[0].bloc;
+
+  // Certaines notices de seringues ne nomment le dispositif qu'en
+  // rubrique 6. Le renouvellement y contrôle aussi la présentation.
+  if (exacts.length === 0 && sequence.endsWith(' en seringue preremplie')) {
+    const court = sequence.slice(0, -' en seringue preremplie'.length);
+    const notices = titres.filter(item => item.nom.startsWith('notice ') && (' ' + item.nom + ' ').includes(' ' + court + ' '));
+    if (notices.length === 1) return notices[0].bloc;
+  }
+
   let meilleur = blocs[0];
   let score = -1;
 
