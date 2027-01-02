@@ -811,6 +811,16 @@ describe('API', { skip }, () => {
   });
 
   // Question sur un produit nommé : sa rubrique forme par forme, le silence dit.
+  it('lie le bon thème du CRAT une seule fois après reconnaissance de la spécialité', async () => {
+    for (const [terme, id] of [['allaitement', 4167], ['grossesse', 4165], ['trimestre', 4165]]) {
+      const res = await request(app).get('/search').query({ q: 'doliprane ' + terme }).redirects(3).expect(200);
+      assert.deepEqual([...res.text.matchAll(/href="https:\/\/www\.lecrat\.fr\/(\d+)\/"/g)].map(match => Number(match[1])), [id]);
+      assert.match(res.text, /target="_blank" rel="noopener noreferrer" aria-label="Paracétamol/);
+    }
+    const general = await request(app).get('/documents?q=allaitement').expect(200);
+    assert.doesNotMatch(general.text, /lecrat\.fr/);
+  });
+
   describe('lecture d’une rubrique', () => {
     const lire = (requete, rubrique) => request(app)
       .get(`/documents?q=${encodeURIComponent(requete)}&molecule=doliprane&rubrique=${rubrique}&question=x&ia=1`)

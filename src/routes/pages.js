@@ -37,6 +37,7 @@ import { lienSignalement } from '../signalement.js';
 import { regrouperSpecialites } from '../specialites.js';
 import { groupeBiologique, substitutionBiosimilaires } from '../biosimilaires.js';
 import { searchMedications } from '../search.js';
+import { cratProduit, cratRecherche } from '../crat.js';
 import { getProduct, getVariantes } from '../products.js';
 import { getAlternatives } from '../alternatives.js';
 import { compterOptions } from '../substitution.js';
@@ -566,7 +567,16 @@ export function pageRoutes(pool) {
         return res.redirect(lien(etat, { rubrique: null }));
       }
 
+      let crat = [];
+      if (etat.molecule && page === 1 && !panne && (!rubrique || rubrique === '4.6')) {
+        const cis = lecture?.cis ?? documents.cis ?? [];
+        crat = await cratRecherche(pool, [query.raw, etat.question].join(' '), cis).catch(err => {
+          console.error('[documents] liens CRAT indisponibles', err.message);
+          return [];
+        });
+      }
       res.render('documents', {
+        crat,
         etat,
         title: titre(etat),
         query: query.raw,
@@ -705,7 +715,7 @@ export function pageRoutes(pool) {
       const cis = req.params.id;
       if (!isValidCis(cis)) return next();
 
-      const product = await getProduct(pool, cis);
+      const product = await getProduct(pool, cis, { composition: true });
       if (!product) return next();
 
       const sans = lireSans(req.query.sans ?? '');
@@ -842,6 +852,7 @@ export function pageRoutes(pool) {
           valeurs: bande.filter((cas) => !['prix', 'has', 'generique'].includes(cas.cle)).map((cas) => cas.valeur),
         }),
         product,
+        crat: cratProduit(product),
         signaletique: bande,
         securite,
         optionsAlternatives,

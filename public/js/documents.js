@@ -276,6 +276,7 @@ function surligner(racine, motif, classe = 'surligne') {
     const texte = noeud.nodeValue;
     motif.lastIndex = 0;
     if (!motif.test(texte)) continue;
+    if (noeud.parentElement.closest('.crat')) continue;
     motif.lastIndex = 0;
     const fragment = document.createDocumentFragment();
     let debut = 0;
@@ -440,6 +441,16 @@ function retirerMarques(racine) {
 
 if (filtre) {
   const champ = filtre.querySelector('.filtre-champ');
+  const crat = barre.querySelector('.crat');
+  const liensCrat = [...(crat?.querySelectorAll('a[data-motif]') ?? [])]
+    .map(lien => ({ lien, motif: new RegExp(lien.dataset.motif) }));
+  const montrerCrat = () => {
+    if (!crat) return;
+    const texte = plierSaisie(champ.value);
+    for (const { lien, motif } of liensCrat) lien.hidden = !motif.test(texte);
+    for (const ligne of crat.children) ligne.hidden = !ligne.querySelector('a:not([hidden])');
+    crat.hidden = !crat.querySelector('a:not([hidden])');
+  };
   const compte = filtre.querySelector('.filtre-compte');
   const boutons = [...filtre.querySelectorAll('.filtre-pas')];
   const concepts = (() => {
@@ -506,6 +517,7 @@ if (filtre) {
 
   // Retire le filtre du document filtré : marques, décomptes, ouvertures.
   const lever = () => {
+    if (crat) crat.hidden = true;
     if (bande) retirerMarques(bande);
     if (corps) {
       retirerMarques(corps);
@@ -543,6 +555,7 @@ if (filtre) {
       compter();
       return;
     }
+    montrerCrat();
 
     avant = new Map(rubriques().map((bloc) => [bloc, bloc.open]));
     if (bande) surligner(bande, motif, 'filtre');
@@ -675,6 +688,10 @@ document.addEventListener('copy', (evenement) => {
   const element = (noeud) => (noeud?.nodeType === Node.ELEMENT_NODE ? noeud : noeud?.parentElement);
   const article = element(selection.anchorNode)?.closest('article.document');
   if (!article || element(selection.focusNode)?.closest('article.document') !== article) return;
+  // Ne jamais attribuer un lien externe sélectionné au texte officiel.
+  for (const lien of article.querySelectorAll('.crat')) {
+    if (selection.containsNode(lien, true)) return;
+  }
 
   const rubrique = element(selection.anchorNode).closest('details.rubrique');
   const tete = rubrique?.querySelector(':scope > summary');

@@ -390,7 +390,7 @@ const LECTURE_ENTIERE_MAX = 600;
  * n'a pas cette rubrique), `sans-rcp` (aucun RCP découpé). Un texte long porte
  * aussi `complet` : la rubrique entière, en HTML, à déplier.
  *
- * @returns {Promise<{ lignes: object[], specialites: number, redactions: number }|null>}
+ * @returns {Promise<{ lignes: object[], cis?: string[], specialites: number, redactions: number }|null>}
  *   null : filtre, rubrique ou requête absents, ou aucune spécialité.
  */
 export async function lireRubrique(pool, { molecule, rubrique, requete }) {
@@ -470,6 +470,8 @@ export async function lireRubrique(pool, { molecule, rubrique, requete }) {
      )
      SELECT c.code_cis, c.denomination, c.cle, c.nombre, c.noms, c.document_type, c.position,
             c.libelle, c.texte, c.html,
+            -- La rubrique 4.6 propose les liens communs à toutes les spécialités, même regroupées.
+            ${numero === '4.6' ? 'ARRAY(SELECT code_cis FROM retenues) AS cis,' : ''}
             (SELECT count(*) FROM lues)::int AS specialites,
             (SELECT count(*) FROM redactions)::int AS redactions,
             c.trouve AS trouve,
@@ -500,7 +502,7 @@ export async function lireRubrique(pool, { molecule, rubrique, requete }) {
     if (court) return { ...base, statut: row.trouve ? 'trouve' : 'entiere', html: marquer(row.trouve ? row.entier : texte), entier: true };
     return { ...base, statut: row.trouve ? 'trouve' : 'muette', html: row.trouve ? marquer(row.passage) : null, complet: row.html };
   });
-  return { lignes, specialites: rows[0].specialites, redactions: rows[0].redactions };
+  return { lignes, cis: rows[0].cis, specialites: rows[0].specialites, redactions: rows[0].redactions };
 }
 
 /**
@@ -761,6 +763,9 @@ export async function chercherDansDocuments(pool, requete, options = {}) {
   return {
     decalage,
     suite,
+    // Sans lecture de rubrique, ne proposer des liens communs que si le jeu est complet.
+    cis: molecule && !rubrique && !decalage && !suite && molecules === page.length
+      ? page.flatMap(ligne => (ligne.liste ?? []).map(specialite => specialite.id)) : [],
     // Plusieurs mots : la vue distingue les occurrences exactes.
     exacte: Boolean(exacte),
     // Élargissements affichés, pour que le lecteur puisse les refuser.

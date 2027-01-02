@@ -1,5 +1,6 @@
 extends layout.pug
 include _barre.pug
+include _crat.pug
 include _recherche.pug
 include _resultats-documents.pug
 include _dosages.pug
@@ -80,6 +81,8 @@ block content
                 a.elargi-exact(href=lien(etat, { requete: `"${query.replace(/"/g, '')}"` })
                   title="Chercher les mots tapés, et rien d'autre") « #{query.replace(/"/g, '')} »
                 | .
+
+        +liensCrat(crat)
 
     //- Le filtre par rubrique est dans l'en-tête du tableau.
     if panne

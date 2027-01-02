@@ -1,0 +1,9 @@
+//- Liens externes distincts du texte officiel. Aucun contenu du CRAT dans la fiche.
+mixin liensCrat(lignes, filtre = false)
+  if lignes && lignes.length
+    .crat(hidden=filtre)
+      each ligne in lignes
+        .crat-ligne
+          span= 'CRAT · ' + ligne.nom
+          each lien in ligne.liens
+            a(href=lien.url target="_blank" rel="noopener noreferrer" data-motif=filtre ? lien.motif : null aria-label=ligne.nom + ' – ' + lien.libelle + ' (CRAT, nouvel onglet)')= lien.libelle + ' ↗'

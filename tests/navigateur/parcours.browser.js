@@ -55,6 +55,26 @@ describe('Parcours Chrome', { skip: !url && 'TEST_DATABASE_URL absent' }, () => 
     assert.equal(await filtre.inputValue(), '');
   });
 
+  it('propose le CRAT même sans occurrence et réagit à la saisie et à Échap sur mobile', async test => {
+    const page = await ouvrir(test, { viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
+    const appels = [];
+    page.on('request', req => { if (req.url().includes('lecrat.fr')) appels.push(req.url()); });
+    await page.goto('/product/61111114');
+    const champ = page.locator('#filtre-doc');
+    const liens = page.locator('.barre .crat a:visible');
+    assert.equal(await liens.count(), 0);
+    for (const [texte, id] of [['allaitement', 4167], ['tératogène', 4165]]) {
+      await champ.fill(texte);
+      await page.locator('.barre .crat a[href$="/' + id + '/"]').waitFor();
+      assert.equal(await liens.count(), 1);
+      assert.equal(await page.locator('mark.filtre').count(), 0);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    }
+    await champ.press('Escape');
+    await page.locator('.barre .crat').waitFor({ state: 'hidden' });
+    assert.deepEqual(appels, []);
+  });
+
   it('ouvre une rubrique imbriquée sur écran étroit', async test => {
     const page = await ouvrir(test, { viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
     await page.goto('/product/61111111');

@@ -11,6 +11,7 @@ import { dci, specialite, phrase } from '../../src/casse.js';
 import { CONCEPTS_DOCUMENT_JSON } from '../../src/concepts-document.js';
 import { regrouperSpecialites } from '../../src/specialites.js';
 import { signaletique } from '../../src/signaletique.js';
+import { cratProduit } from '../../src/crat.js';
 
 /**
  * Rend chaque gabarit : `pug.compileFile` laisse passer mixin absent, variable indéfinie
@@ -166,6 +167,22 @@ const PAGES = [
 ];
 
 describe('rendu des gabarits', () => {
+  it('sépare les renvois au CRAT de la citation en 4.6 et laisse la notice intacte', () => {
+    const rubrique = { numero: '4.6', libelle: 'Fertilité, grossesse et allaitement', profondeur: 2, html: '<p>Texte source</p>' };
+    const html = rendre('product', produit({
+      hasDocuments: true,
+      crat: cratProduit({ composition: [['52476', '30 mg']], voies_administration: 'orale' }),
+      documents: ['rcp', 'notice'].map(type => ({
+        type, anchor: 'doc-' + type, court: type, label: type, rubriques: [{ ...rubrique, id: type + '-1' }],
+      })),
+    }));
+    assert.match(html, /href="#rcp-1"[^>]*>Grossesse et allaitement</);
+    const liens = html.match(/id="rcp-1"[^>]*><summary.*?<\/summary>(.*?)<div class="rubrique-corps">/s)[1];
+    assert.match(liens, /CRAT · Ulipristal acétate/);
+    assert.match(liens, /6271\/.*6272\//);
+    assert.match(html, /id="notice-1"[^>]*><summary[^>]*>.*?<\/summary><div class="rubrique-corps"><p>Texte source<\/p>/);
+  });
+
   for (const [vue, locals] of PAGES) {
     it(`${vue} se rend (${Object.keys(locals).join(', ')})`, () => {
       const html = rendre(vue, locals);

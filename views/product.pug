@@ -1,5 +1,6 @@
 extends layout.pug
 include _barre.pug
+include _crat.pug
 include _recherche.pug
 include _picto.pug
 
@@ -27,6 +28,8 @@ block content
         summary.rubrique-tete
           span.num= entree.numero
           span(class=entree.canonical || entree.libelle !== entree.libelle.toUpperCase() ? 'lab' : 'lab lab-brut')= entree.libelle.trim()
+        if entree.numero === '4.6' && entree.id.startsWith('rcp-')
+          +liensCrat(crat)
         if !entree.charniere || entree.html && entree.html.trim()
           .rubrique-corps!= entree.html
         if signaler && !entree.charniere
@@ -68,7 +71,7 @@ block content
   //- que documents.js ne l'a pas pris en charge.
   - const filtrable = (documents || []).some((doc) => (doc.rubriques && doc.rubriques.length > 0) || doc.html)
   - const rcp = (documents || []).find(doc => doc.type === 'rcp' && doc.rubriques && doc.rubriques.length)
-  - const raccourcis = [['4.2', 'Posologie'], ['4.3', 'Contre-indications'], ['4.5', 'Interactions'], ['4.6', 'Grossesse'], ['4.8', 'Effets indésirables'], ['5', 'Pharmacologie'], ['6.1', 'Excipients']]
+  - const raccourcis = [['4.2', 'Posologie'], ['4.3', 'Contre-indications'], ['4.5', 'Interactions'], ['4.6', 'Grossesse et allaitement'], ['4.8', 'Effets indésirables'], ['5', 'Pharmacologie'], ['6.1', 'Excipients']]
   -
     const planRcp = []
     function parcourir(entrees, niveau) {
@@ -99,6 +102,8 @@ block content
           option(value="") Aller à
           each entree in planRcp
             option(value=entree.id data-numero=entree.numero)= '  '.repeat(entree.niveau) + entree.numero + ' ' + entree.libelle
+      +liensCrat(crat, true)
+      if planRcp.length
         nav.acces-rcp(aria-label="Accès rapide au RCP" hidden)
           each lien in raccourcis
             - const cible = planRcp.find(entree => entree.numero === lien[0])

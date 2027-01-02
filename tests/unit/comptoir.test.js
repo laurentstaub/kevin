@@ -92,7 +92,7 @@ describe('les cases du comptoir dans la bande', () => {
   it('un mot, la phrase citée, la rubrique en lien', () => {
     const cases = signaletique(produit, { resume: [] }, null, false, null, 0, null, [], lireComptoir(rubriques, 'solution buvable'));
     const cas = (cle) => cases.find((entree) => entree.cle === cle);
-    assert.equal(cas('grossesse').valeur, 'CI grossesse · allaitement');
+    assert.equal(cas('grossesse').valeur, 'CI grossesse · allaitement · RCP');
     assert.equal(cas('grossesse').detail, 'RCP 4.3 : « Grossesse et allaitement (voir rubrique 4.6). »');
     assert.equal(cas('grossesse').lien, '#rcp-14');
     assert.equal(cas('conduite').valeur, 'conduite : influence importante');

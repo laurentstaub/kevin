@@ -41,7 +41,7 @@ export async function getVariantes(pool, cis) {
 }
 
 /** Fiche produit en une requête ; null si le CIS n'existe pas. */
-export async function getProduct(pool, cis) {
+export async function getProduct(pool, cis, { composition = false } = {}) {
   const { rows } = await pool.query(
     `
     WITH info AS (
@@ -58,6 +58,8 @@ export async function getProduct(pool, cis) {
         m.voies_administration,
         -- Place dans son groupe générique : 0 princeps, 1 générique, 2 et 4 assimilés ; null hors groupe.
         (SELECT g.type_generique FROM dbpm.cis_gener_bdpm g WHERE g.code_cis = m.code_cis LIMIT 1) AS type_generique,
+        ${composition ? `json_agg(json_build_array(c.code_substance, c.dosage_substance) ORDER BY c.code_substance)
+          FILTER (WHERE c.nature_composant IN ('SA', 'FT')) AS composition,` : ''}
         string_agg(DISTINCT c.denomination_substance, ', '
                    ORDER BY c.denomination_substance) AS active_ingredients
       FROM dbpm.cis_bdpm m

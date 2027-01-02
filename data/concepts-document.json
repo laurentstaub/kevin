@@ -173,7 +173,8 @@
     {
       "mots": [
         "allaiter",
-        "allaitement"
+        "allaitement",
+        "lait maternel"
       ],
       "formes": [
         "allaitement",
@@ -185,6 +186,21 @@
         "allaiter",
         "lait maternel"
       ],
+      "rubrique": "4.6"
+    },
+    {
+      "mots": ["trimestre", "trimestres"],
+      "formes": ["trimestre", "trimestres"],
+      "rubrique": "4.6"
+    },
+    {
+      "mots": ["malformation", "malformations"],
+      "formes": ["malformation", "malformations"],
+      "rubrique": "4.6"
+    },
+    {
+      "mots": ["tératogène", "tératogènes"],
+      "formes": ["tératogène", "tératogènes"],
       "rubrique": "4.6"
     },
     {

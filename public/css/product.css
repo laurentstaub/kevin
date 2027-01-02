@@ -1612,7 +1612,13 @@ a mark.surligne {
   grid-template-columns: minmax(0, 1fr) auto;
 }
 
-.barre-champs :is(.search-compacte, .acces-rcp) { grid-column: 1 / -1; }
+.barre-champs :is(.search-compacte, .acces-rcp, .crat) { grid-column: 1 / -1; }
+.barre-champs .crat {
+  max-height: 15vh;
+  overflow: auto;
+  font-size: var(--fs-xs);
+}
+.rubrique > .crat { margin-block: var(--sp-1); }
 
 .sommaire-rcp {
   width: 4.5rem;
@@ -1627,7 +1633,7 @@ a mark.surligne {
 
 .acces-rcp:not([hidden]) {
   display: flex;
-  flex-wrap: wrap;
+  overflow-x: auto;
   gap: var(--sp-1);
   justify-content: space-between;
   font-size: var(--fs-xs);

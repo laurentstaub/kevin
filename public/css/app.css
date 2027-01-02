@@ -1209,6 +1209,18 @@ a.point:focus-visible {
 
 .documents-entete .etat { margin-top: var(--sp-1); gap: 0 var(--sp-2); }
 .documents-entete { margin-bottom: var(--sp-1); }
+
+.crat {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.crat-ligne:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--sp-2);
+  align-items: baseline;
+}
+.crat-ligne a { white-space: nowrap; color: var(--accent); }
 .documents-entete .elargi { margin-top: 0; }
 .documents-entete + .legende { margin-block: var(--sp-1); }
 .elargi summary { color: var(--accent); cursor: pointer; }

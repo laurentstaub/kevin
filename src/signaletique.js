@@ -35,7 +35,7 @@ function casesComptoir({ grossesse, conduite, repas, ouverture }) {
     const phrases = [...new Set([enceinte?.phrase, allaitement?.phrase].filter(Boolean))];
     cases.push({
       cle: 'grossesse', picto: 'grossesse', libelle: 'Contre-indication', fort: true,
-      valeur, detail: phrases.map((phrase) => citer(grossesse, phrase)).join(' ; '), lien: ancre(grossesse),
+      valeur: valeur + ' · RCP', detail: phrases.map((phrase) => citer(grossesse, phrase)).join(' ; '), lien: ancre(grossesse),
     });
   }
   if (conduite && CONDUITE[conduite.niveau]) {
